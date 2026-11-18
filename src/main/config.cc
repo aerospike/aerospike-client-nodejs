@@ -469,6 +469,17 @@ Cleanup:
  */
 static int get_optional_discovery_property(as_config *config, Local<Object> obj,
 										   std::vector<JsBridge *> *bridges,
+										   const LogInfo *log);
+
+// For the L1 conformance runner: the built-in providers only, so no bridges; a
+// JavaScript provider or credentials hook is rejected as not supported here.
+int config_discovery_from_jsobject(as_config *config, Local<Object> obj, const LogInfo *log)
+{
+	return get_optional_discovery_property(config, obj, nullptr, log);
+}
+
+static int get_optional_discovery_property(as_config *config, Local<Object> obj,
+										   std::vector<JsBridge *> *bridges,
 										   const LogInfo *log)
 {
 	Local<Value> value = Nan::Get(obj, Nan::New("discovery").ToLocalChecked()).ToLocalChecked();
