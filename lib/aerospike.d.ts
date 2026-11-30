@@ -11181,15 +11181,20 @@ export interface AwsDiscoveryConfig {
 /**
  * Seed discovery settings, {@link Config#discovery}.
  *
- * With the dns or aws-tags provider, <code>connect()</code> can wait up to
- * <code>refreshTimeoutMs</code> for the first seeds. If the client loses every
+ * With the dns or aws-tags provider, <code>connect()</code> first waits for
+ * the provider's first result: at most the provider's <code>timeoutMs</code>,
+ * and never longer than <code>refreshTimeoutMs</code>. If the client loses every
  * node after connect, it re-seeds on the next tend from the seeds it has and,
  * in thread mode, also asks for a refresh at once (at most once per
  * <code>refreshIntervalMs</code>).
  *
- * These settings are fixed when the client is created. They are not
- * dynamic config: a config file ({@link Config#configProvider}) can't set or
- * change them.
+ * A config file ({@link Config#configProvider} or
+ * <code>AEROSPIKE_CLIENT_CONFIG_URL</code>) can set these settings in its
+ * static section, under <code>static.client.discovery</code> (and
+ * <code>static.client.translation</code> for {@link TranslationConfig}), with
+ * the C client's names. They are read once, at connect, and replace the
+ * settings given in code. The dynamic section can't change them while the
+ * client runs.
  *
  * Invalid settings throw an {@link AerospikeError} with code
  * {@link status.ERR_CLIENT} when the client is created.
@@ -19838,13 +19843,13 @@ declare namespace statusNamespace {
      */
     export const ERR_SEED_DISCOVERY_FAILED = -27;
     /**
-     * A peer has no address that another node does not also have, or two nodes
-     * answer at one host and port.
+     * A node has no address of its own: each of its addresses is used by
+     * another node, or two nodes answer at one host and port.
      */
     export const AEROSPIKE_ERR_TRANSLATION_COLLISION = -26;
     /**
-     * A peer has no address that another node does not also have, or two nodes
-     * answer at one host and port.
+     * A node has no address of its own: each of its addresses is used by
+     * another node, or two nodes answer at one host and port.
      */
     export const ERR_TRANSLATION_COLLISION = -26;
     /**

@@ -35,7 +35,7 @@ describe('Aerospike.status #noserver', function () {
   it('AEROSPIKE_ERR_TRANSLATION_COLLISION', function () {
     expect(status.AEROSPIKE_ERR_TRANSLATION_COLLISION).to.equal(-26)
     expect(status.ERR_TRANSLATION_COLLISION).to.equal(-26)
-    expect(status.getMessage(status.ERR_TRANSLATION_COLLISION)).to.equal('A peer has no address that another node does not also have, or two nodes answer at one host and port.')
+    expect(status.getMessage(status.ERR_TRANSLATION_COLLISION)).to.equal('A node has no address of its own: each of its addresses is used by another node, or two nodes answer at one host and port.')
   })
 
   it('AEROSPIKE_ERR_TRANSLATION_MISS', function () {

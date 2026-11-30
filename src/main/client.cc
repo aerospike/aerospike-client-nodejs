@@ -14,6 +14,7 @@
  * limitations under the License.
  ******************************************************************************/
 
+#include <string>
 #include <node.h>
 #include "client.h"
 #include "command.h"
@@ -78,6 +79,7 @@ NAN_METHOD(AerospikeClient::New)
 		log_from_jsobject(client->log, v8LogInfo.As<Object>());
 	}
 
+	config_clear_error();
 	int result = config_from_jsobject(&config, v8Config, client, client->log);
 
 	if (result != AS_NODE_PARAM_OK) {
@@ -99,7 +101,14 @@ NAN_METHOD(AerospikeClient::New)
 
 		delete client;
 		info.GetReturnValue().Set(Nan::Undefined());
-		Nan::ThrowError("Invalid client configuration");
+		// Name the invalid discovery or translation setting, when there is
+		// one, so the reason isn't only in the log.
+		std::string message("Invalid client configuration");
+		if (config_last_error()[0] != '\0') {
+			message += ": ";
+			message += config_last_error();
+		}
+		Nan::ThrowError(message.c_str());
 		return;
 	}
 
@@ -336,7 +345,8 @@ Local<Value> AerospikeClient::NewInstance(Local<Object> config)
 	Nan::TryCatch try_catch;
 	Nan::MaybeLocal<Object> instance = Nan::NewInstance(cons, argc, argv);
 	if (try_catch.HasCaught()) {
-		Nan::ThrowError("Error instantiating Client in C++ addon");
+		// Pass the constructor's error on, so the caller sees its reason.
+		try_catch.ReThrow();
 		return Nan::Null();
 	}
 	return scope.Escape(instance.ToLocalChecked());
