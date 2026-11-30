@@ -230,13 +230,13 @@ describe('discovery and translation config #noserver', function () {
       ['the default refresh interval below a long tend interval', { tenderInterval: 60000, discovery: { provider: 'dns', dns } }, /Discovery refresh interval 30000 must be greater or equal to the tend interval 60000/],
       ['a DNS timeout over the default refresh timeout', { discovery: { provider: 'dns', dns: { names: ['a'], timeoutMs: 10001 } } }, /DNS seed provider timeout 10001 must be less or equal to the discovery refresh timeout 10000/],
       ['a DNS timeout over the refresh timeout', { discovery: { provider: 'dns', dns: { names: ['a'], timeoutMs: 80 }, refreshTimeoutMs: 50 } }, /DNS seed provider timeout 80 must be less or equal to the discovery refresh timeout 50/],
-      ['the thread-mode DNS default over a lower refresh timeout', { discovery: { provider: 'dns', dns: { names: ['a'] }, refreshTimeoutMs: 1999 } }, /DNS seed provider timeout 2000 must be less or equal to the discovery refresh timeout 1999/],
-      ['the tend-mode DNS default over a lower tend deadline', { discovery: { provider: 'dns', dns: { names: ['a'] }, executionMode: 'tend', tendRefreshDeadlineMs: 79 } }, /DNS seed provider timeout 80 must be less or equal to the discovery tend refresh deadline 79/],
+      ['the thread-mode DNS default over a lower refresh timeout', { discovery: { provider: 'dns', dns: { names: ['a'] }, refreshTimeoutMs: 1999 } }, /^DNS seed provider timeout 2000 \(thread-mode default\) must be less or equal to the discovery refresh timeout 1999. Set discovery.dns.timeoutMs or raise discovery.refreshTimeoutMs$/],
+      ['the tend-mode DNS default over a lower tend deadline', { discovery: { provider: 'dns', dns: { names: ['a'] }, executionMode: 'tend', tendRefreshDeadlineMs: 79 } }, /^DNS seed provider timeout 80 \(tend-mode default\) must be less or equal to the discovery tend refresh deadline 79. Set discovery.dns.timeoutMs or use discovery.executionMode 'thread'$/],
       ['a tend deadline over half the tend interval', { tenderInterval: 150, discovery: { provider: 'dns', dns, executionMode: 'tend', refreshIntervalMs: 1000 } }, /Invalid discovery tend refresh deadline: 100. Must be > 0 and <= tend interval \/ 2 \(75\)/],
       ['a DNS timeout over the tend deadline', { discovery: { provider: 'dns', dns: { names: ['a'], timeoutMs: 80 }, executionMode: 'tend', tendRefreshDeadlineMs: 50 } }, /DNS seed provider timeout 80 must be less or equal to the discovery tend refresh deadline 50/],
       ['aws-tags in tend mode', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }] }, executionMode: 'tend' } }, /'aws-tags' runs only in discovery.executionMode 'thread'/],
       ['an AWS timeout over the refresh timeout', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], timeoutMs: 10001 } } }, /AWS EC2 seed provider timeout 10001 must be less or equal to the discovery refresh timeout 10000/],
-      ['the default AWS timeout over a lower refresh timeout', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }] }, refreshTimeoutMs: 4999 } }, /AWS EC2 seed provider timeout 5000 must be less or equal to the discovery refresh timeout 4999/],
+      ['the default AWS timeout over a lower refresh timeout', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }] }, refreshTimeoutMs: 4999 } }, /^AWS EC2 seed provider timeout 5000 \(default\) must be less or equal to the discovery refresh timeout 4999. Set discovery.aws.timeoutMs or raise discovery.refreshTimeoutMs$/],
       // aws-tags options.
       ['aws without the aws-tags provider', { discovery: { aws: {} } }, /discovery.aws is only valid with discovery.provider 'aws-tags'/],
       ['the aws-tags provider without aws', { discovery: { provider: 'aws-tags' } }, /discovery.aws must be an object/],
@@ -280,7 +280,7 @@ describe('discovery and translation config #noserver', function () {
     })
 
     // The native layer checks again, for callers that skip Config, and the C
-    // client validates the contents. It returns null for an invalid config.
+    // client validates the contents. An invalid config throws.
     const nativeInvalid: Array<[string, any]> = [
       ['an unknown provider', { discovery: { provider: 'aws' } }],
       ['the dns provider without names', { discovery: { provider: 'dns', dns: {} } }],
@@ -331,7 +331,28 @@ describe('discovery and translation config #noserver', function () {
 
     nativeInvalid.forEach(([name, options]) => {
       it(`rejects ${name} in the native layer`, function () {
-        expect(native.client(Object.assign({ hosts: 'localhost:3000', log: { level: -1 } }, options))).to.be.null
+        expect(() => native.client(Object.assign({ hosts: 'localhost:3000', log: { level: -1 } }, options))).to.throw(/^Invalid client configuration/)
+      })
+    })
+
+    // Names the C client rejects that the JavaScript check lets through: the
+    // error names the setting, not only "Invalid client configuration".
+    const cOnly: Array<[string, string]> = [
+      ['an empty label', 'a..b'],
+      ['a label over 63 characters', `${'a'.repeat(64)}.example`],
+      ['a non-ASCII name', 'ex\u00e4mple.com']
+    ]
+    cOnly.forEach(([name, dnsName]) => {
+      it(`names the setting when the C client rejects a dns name with ${name}`, function () {
+        let error: any
+        try {
+          Aerospike.client({ hosts: [], log: { level: Aerospike.log.OFF }, discovery: { provider: 'dns', dns: { names: [dnsName] } } })
+        } catch (err) {
+          error = err
+        }
+        expect(error).to.be.instanceof(Aerospike.AerospikeError)
+        expect(error.code).to.equal(Aerospike.status.ERR_CLIENT)
+        expect(error.message).to.equal(`Invalid client configuration: Invalid discovery.dns: Invalid DNS seed provider name: '${dnsName}'`)
       })
     })
 
@@ -708,10 +729,9 @@ describe('a seed TLS name without TLS #noserver', function () {
 })
 
 describe('discovery and translation with dynamic config', function () {
-  // Discovery and translation are set when the client is created. They are
-  // not dynamic config keys: a config file that names them doesn't change the
-  // client's own settings. (Today the C client rejects the whole file and
-  // logs it; the client keeps working with its own config.)
+  // Discovery and translation can come from the file's static section only
+  // (tested with the config file tests). Named in the dynamic section, they
+  // don't change the client's own settings, and the client keeps working.
   it('keeps its own settings when the config file names discovery and translation', async function () {
     const file = path.join(os.tmpdir(), `discovery-dynamic-${process.pid}-${Date.now()}.yml`)
     fs.writeFileSync(file, [
@@ -761,6 +781,19 @@ describe('useAlternateAccessAddress without an alternate address', function () {
     expect(error).to.be.instanceOf(Aerospike.AerospikeError)
     expect(error.code).to.equal(Aerospike.status.ERR_INVALID_NODE)
     expect(error.message).to.match(/no alternate-access-address and use_services_alternate \(useServicesAlternate\) is true/)
+  })
+
+  it('does not blame a seed TLS name for an error from a node it reached', async function () {
+    const reply: string = await helper.client.infoAny('service-clear-alt')
+    const hosts: any = helper.config.hosts
+    if (helper.config.tls != null || reply.split('\t')[1]?.trim() !== '' || !Array.isArray(hosts)) this.skip()
+    const error = await connectError(Object.assign({}, helper.config, {
+      hosts: hosts.map((host: any) => Object.assign({}, host, { tlsname: 'tls1' })),
+      useAlternateAccessAddress: true,
+      log: { level: Aerospike.log.OFF }
+    }))
+    expect(error.code).to.equal(Aerospike.status.ERR_INVALID_NODE)
+    expect(error.message).to.not.match(/tlsName/)
   })
 })
 

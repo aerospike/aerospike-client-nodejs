@@ -14,7 +14,9 @@
  * limitations under the License.
  ******************************************************************************/
 
+#include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 #include <node.h>
@@ -112,6 +114,35 @@ static int get_optional_ip_map_property(as_config *config, Local<Object> obj,
 	return AS_NODE_PARAM_OK;
 }
 
+// The first discovery or translation error found while reading the config,
+// for the error that client construction throws. Config is read on the
+// JavaScript thread only.
+static std::string config_error_message;
+
+void config_clear_error()
+{
+	config_error_message.clear();
+}
+
+const char *config_last_error()
+{
+	return config_error_message.c_str();
+}
+
+// Logs an invalid discovery or translation setting and keeps the first one.
+static void config_error(const LogInfo *log, const char *fmt, ...)
+{
+	char message[1024];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(message, sizeof(message), fmt, args);
+	va_end(args);
+	as_v8_error(log, "%s", message);
+	if (config_error_message.empty()) {
+		config_error_message = message;
+	}
+}
+
 /**
  * Reads an optional string property that must be one of the given values.
  * Sets *index to the position of the matched value.
@@ -138,7 +169,7 @@ static int get_optional_enum_property(int *index, bool *defined, Local<Object> o
 		}
 	}
 
-	as_v8_error(log, "Invalid value for %s", prop);
+	config_error(log, "Invalid value for %s", prop);
 	return AS_NODE_PARAM_ERR;
 }
 
@@ -155,7 +186,7 @@ static int get_optional_string_array_property(std::vector<std::string> *out, Loc
 	}
 
 	if (!value->IsArray()) {
-		as_v8_error(log, "%s must be an array of strings", prop);
+		config_error(log, "%s must be an array of strings", prop);
 		return AS_NODE_PARAM_ERR;
 	}
 
@@ -163,7 +194,7 @@ static int get_optional_string_array_property(std::vector<std::string> *out, Loc
 	for (uint32_t i = 0; i < array->Length(); i++) {
 		Local<Value> item = Nan::Get(array, i).ToLocalChecked();
 		if (!item->IsString() || item.As<String>()->Length() == 0) {
-			as_v8_error(log, "%s must contain only non-empty strings", prop);
+			config_error(log, "%s must contain only non-empty strings", prop);
 			return AS_NODE_PARAM_ERR;
 		}
 		out->push_back(*Nan::Utf8String(item));
@@ -177,7 +208,7 @@ static int set_dns_seed_provider(as_config *config, Local<Object> obj, const Log
 	Local<Value> value = Nan::Get(obj, Nan::New("dns").ToLocalChecked()).ToLocalChecked();
 
 	if (!value->IsObject() || value->IsArray()) {
-		as_v8_error(log, "discovery.dns must be an object when discovery.provider is 'dns'");
+		config_error(log, "discovery.dns must be an object when discovery.provider is 'dns'");
 		return AS_NODE_PARAM_ERR;
 	}
 
@@ -216,7 +247,7 @@ static int set_dns_seed_provider(as_config *config, Local<Object> obj, const Log
 		return rc;
 	}
 	if (port == 0 || port > 65535) {
-		as_v8_error(log, "discovery.dns.port must be from 1 to 65535");
+		config_error(log, "discovery.dns.port must be from 1 to 65535");
 		return AS_NODE_PARAM_ERR;
 	}
 	dns.port = (uint16_t)port;
@@ -254,7 +285,7 @@ static int set_dns_seed_provider(as_config *config, Local<Object> obj, const Log
 	}
 
 	if (status != AEROSPIKE_OK) {
-		as_v8_error(log, "Invalid discovery.dns: %s", err.message);
+		config_error(log, "Invalid discovery.dns: %s", err.message);
 		return AS_NODE_PARAM_ERR;
 	}
 
@@ -271,16 +302,14 @@ static int set_aws_seed_provider(as_config *config, Local<Object> obj, const Log
 	Local<Value> value = Nan::Get(obj, Nan::New("aws").ToLocalChecked()).ToLocalChecked();
 
 	if (!value->IsObject() || value->IsArray()) {
-		as_v8_error(log, "discovery.aws must be an object when discovery.provider is 'aws-tags'");
+		config_error(log, "discovery.aws must be an object when discovery.provider is 'aws-tags'");
 		return AS_NODE_PARAM_ERR;
 	}
 
 	Local<Object> aws_obj = value.As<Object>();
 	as_aws_seed_provider_config aws;
+	// Sets the defaults, including timeout_ms (AS_AWS_DEFAULT_TIMEOUT_MS).
 	as_aws_seed_provider_config_init(&aws);
-	// The tech spec's default (FR-39), also the C client's. It must not exceed
-	// refresh_timeout_ms.
-	aws.timeout_ms = 5000;
 
 	// Strings read from the object; the C client copies them.
 	const char *string_props[] = {"region", "tlsName", "endpoint", "caFile", "caPath",
@@ -306,7 +335,7 @@ static int set_aws_seed_provider(as_config *config, Local<Object> obj, const Log
 		Local<Value> filters_value =
 			Nan::Get(aws_obj, Nan::New("filters").ToLocalChecked()).ToLocalChecked();
 		if (!filters_value->IsArray()) {
-			as_v8_error(log, "discovery.aws.filters must be an array");
+			config_error(log, "discovery.aws.filters must be an array");
 			rc = AS_NODE_PARAM_ERR;
 			goto Cleanup;
 		}
@@ -316,14 +345,14 @@ static int set_aws_seed_provider(as_config *config, Local<Object> obj, const Log
 		for (uint32_t i = 0; i < count; i++) {
 			Local<Value> item = Nan::Get(filters_array, i).ToLocalChecked();
 			if (!item->IsObject() || item->IsArray()) {
-				as_v8_error(log, "discovery.aws.filters entries must be objects");
+				config_error(log, "discovery.aws.filters entries must be objects");
 				rc = AS_NODE_PARAM_ERR;
 				goto Cleanup;
 			}
 			Local<Object> filter = item.As<Object>();
 			Local<Value> name = Nan::Get(filter, Nan::New("name").ToLocalChecked()).ToLocalChecked();
 			if (!name->IsString()) {
-				as_v8_error(log, "discovery.aws.filters entry name must be a string");
+				config_error(log, "discovery.aws.filters entry name must be a string");
 				rc = AS_NODE_PARAM_ERR;
 				goto Cleanup;
 			}
@@ -365,7 +394,7 @@ static int set_aws_seed_provider(as_config *config, Local<Object> obj, const Log
 			goto Cleanup;
 		}
 		if (port == 0 || port > 65535) {
-			as_v8_error(log, "discovery.aws.port must be from 1 to 65535");
+			config_error(log, "discovery.aws.port must be from 1 to 65535");
 			rc = AS_NODE_PARAM_ERR;
 			goto Cleanup;
 		}
@@ -392,7 +421,7 @@ static int set_aws_seed_provider(as_config *config, Local<Object> obj, const Log
 		as_error err;
 		as_error_init(&err);
 		if (as_config_set_aws_seed_provider(config, &aws, &err) != AEROSPIKE_OK) {
-			as_v8_error(log, "Invalid discovery.aws: %s", err.message);
+			config_error(log, "Invalid discovery.aws: %s", err.message);
 			rc = AS_NODE_PARAM_ERR;
 		}
 	}
@@ -420,7 +449,7 @@ static int get_optional_discovery_property(as_config *config, Local<Object> obj,
 	}
 
 	if (!value->IsObject() || value->IsArray()) {
-		as_v8_error(log, "discovery must be an object");
+		config_error(log, "discovery must be an object");
 		return AS_NODE_PARAM_ERR;
 	}
 
@@ -488,7 +517,7 @@ static int set_port_map_translator(as_config *config, Local<Object> obj, const L
 	Local<Value> value = Nan::Get(obj, Nan::New("portMap").ToLocalChecked()).ToLocalChecked();
 
 	if (!value->IsObject() || value->IsArray()) {
-		as_v8_error(log, "translation.portMap must be an object when translation.provider is 'port-map'");
+		config_error(log, "translation.portMap must be an object when translation.provider is 'port-map'");
 		return AS_NODE_PARAM_ERR;
 	}
 
@@ -501,7 +530,7 @@ static int set_port_map_translator(as_config *config, Local<Object> obj, const L
 		Local<Value> key = Nan::Get(keys, i).ToLocalChecked();
 		Local<Value> alt = Nan::Get(port_map, key).ToLocalChecked();
 		if (!alt->IsString()) {
-			as_v8_error(log, "translation.portMap values must be strings");
+			config_error(log, "translation.portMap values must be strings");
 			return AS_NODE_PARAM_ERR;
 		}
 		strings.push_back(*Nan::Utf8String(key));
@@ -520,7 +549,7 @@ static int set_port_map_translator(as_config *config, Local<Object> obj, const L
 	as_error_init(&err);
 	if (as_config_set_port_map_translator(config, entries.empty() ? NULL : entries.data(),
 										  (uint32_t)entries.size(), &err) != AEROSPIKE_OK) {
-		as_v8_error(log, "Invalid translation.portMap: %s", err.message);
+		config_error(log, "Invalid translation.portMap: %s", err.message);
 		return AS_NODE_PARAM_ERR;
 	}
 
@@ -540,7 +569,7 @@ static int get_optional_translation_property(as_config *config, Local<Object> ob
 	}
 
 	if (!value->IsObject() || value->IsArray()) {
-		as_v8_error(log, "translation must be an object");
+		config_error(log, "translation must be an object");
 		return AS_NODE_PARAM_ERR;
 	}
 
@@ -575,7 +604,7 @@ static int get_optional_translation_property(as_config *config, Local<Object> ob
 	as_error err;
 	as_error_init(&err);
 	if (as_config_set_pass_through_translator(config, &err) != AEROSPIKE_OK) {
-		as_v8_error(log, "Invalid translation: %s", err.message);
+		config_error(log, "Invalid translation: %s", err.message);
 		return AS_NODE_PARAM_ERR;
 	}
 
