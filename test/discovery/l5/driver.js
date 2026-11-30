@@ -613,6 +613,9 @@ class Driver {
     const keys = new Array(PARTITIONS)
     let found = 0
     for (let i = 0; i < KEY_SEARCH_LIMIT && found < PARTITIONS; i++) {
+      // Hashing is synchronous; yield now and then so the routing poll and
+      // the snapshots keep their timing while the keys are found.
+      if (i % 2000 === 1999) await new Promise(resolve => setImmediate(resolve))
       const candidate = `${step}-${i}`
       const partition = partitionId(o.set, candidate)
       if (keys[partition] === undefined) {
