@@ -989,7 +989,7 @@ describe('ipMap ownership with a config file (CY-15)', function () {
 // C test plan CY rows, through Node: the discovery keys of the YAML config file.
 // Node cannot read the C client's settings, so each case checks behaviour: a
 // client with no hosts in code connects only if the file's dns discovery applied.
-describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-11, CY-12)', function () {
+describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-11, CY-12, CY-16)', function () {
   this.timeout(30000)
 
   const hosts: any = helper.config.hosts
@@ -1080,6 +1080,17 @@ describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-
   it('skips unknown keys, maps and lists, and applies the rest (CY-07)', async function () {
     const { error } = await tryFile(yamlFile(dnsBlock(['      future_key: 1', '      future_block:', '        a: [1, 2]', '        b: { c: d }', '      future_list: [x, y]'])))
     expect(error).to.be.null
+  })
+
+  it('takes the dns record_type in any case (CY-16)', async function () {
+    // An invalid value rejects the whole file (CY-04), so connecting shows the
+    // file was applied with each spelling.
+    for (const value of ['A', 'a']) {
+      const lines = dnsBlock().map(line => line === '        names: [seeds.cfg.test]' ? `${line}\n        record_type: "${value}"` : line)
+      const { error, log } = await tryFile(yamlFile(lines))
+      expect(error, `record_type "${value}"`).to.be.null
+      expect(log).to.not.match(/Failed to parse/)
+    }
   })
 
   it('changes nothing with a version-only file (CY-08)', async function () {
