@@ -463,21 +463,22 @@ Cleanup:
 	return rc;
 }
 
-/**
- * discovery is { provider, dns, aws, mergePolicy, executionMode,
- * refreshIntervalMs, refreshTimeoutMs, tendRefreshDeadlineMs }.
- */
 static int get_optional_discovery_property(as_config *config, Local<Object> obj,
 										   std::vector<JsBridge *> *bridges,
 										   const LogInfo *log);
 
-// For the L1 conformance runner: the built-in providers only, so no bridges; a
-// JavaScript provider or credentials hook is rejected as not supported here.
+// For the L1 conformance runner (conformance.cc): the same code a client uses,
+// for the built-in providers only. With no bridges, a JavaScript provider or
+// credentials hook is rejected as not supported here.
 int config_discovery_from_jsobject(as_config *config, Local<Object> obj, const LogInfo *log)
 {
 	return get_optional_discovery_property(config, obj, nullptr, log);
 }
 
+/**
+ * discovery is { provider, dns, aws, mergePolicy, executionMode,
+ * refreshIntervalMs, refreshTimeoutMs, tendRefreshDeadlineMs }.
+ */
 static int get_optional_discovery_property(as_config *config, Local<Object> obj,
 										   std::vector<JsBridge *> *bridges,
 										   const LogInfo *log)
