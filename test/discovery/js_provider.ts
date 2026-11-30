@@ -1080,7 +1080,8 @@ describe('JavaScript AWS credentials hook', function () {
       const error = await connectError(config)
       expect(Date.now() - start).to.be.below(5000)
       expect(error.code).to.equal(Aerospike.status.ERR_SEED_DISCOVERY_FAILED)
-      expect(error.message).to.match(/credentials hook timed out after \d+ ?ms|did not answer within \d+ ms/)
+      // The full message is in the failure, since chai cuts a long one short.
+      expect(error.message, error.message).to.match(/credentials hook timed out after \d+ ?ms|did not answer within \d+ ms/)
     } finally {
       await ec2.stop()
     }
