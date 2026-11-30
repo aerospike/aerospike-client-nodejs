@@ -210,7 +210,7 @@ describe('address translation against a multi-node cluster', function () {
     expect(found).to.include(`${seedHost}:${seedPort}`)
     expect(found).to.not.include(`${seedHost}:${other.port}`)
     expect(found).to.have.lengthOf(nodes.length - 1)
-    expect(text).to.match(new RegExp(`Peer ${other.name} has no address of its own: ${seedHost}:${seedPort} is used by ${seed.name} \\(address translator port-map\\)`))
+    expect(text).to.match(new RegExp(`Address translator port-map left node ${other.name} with no address of its own: ${seedHost}:${seedPort} is used by ${seed.name}`))
   })
 
   it('connects an unmapped node at its advertised address with onMiss passThrough', async function () {
@@ -262,7 +262,7 @@ describe('address translation against a multi-node cluster', function () {
     const error = await connectError({ hosts, log, translation: { provider: 'port-map', portMap } })
     expect(error, 'connect should fail').to.not.be.null
     expect(error.code).to.equal(Aerospike.status.ERR_TRANSLATION_COLLISION)
-    expect(error.message).to.match(/has no address of its own: .* is used by .*\(address translator port-map\)/)
+    expect(error.message).to.match(/Address translator port-map left node \S+ with no address of its own: .* is used by /)
   })
 
   it('drops both nodes that translate to the same address', async function () {
@@ -282,8 +282,8 @@ describe('address translation against a multi-node cluster', function () {
     const { text } = await connectWithLog({ translation: { provider: 'port-map', portMap } }, nodes.length - 2)
     const shared = `${seedHost}:${others[0].port}`
     // Each peer is logged naming the other, and again on each tend.
-    expect(count(text, new RegExp(`Peer ${others[0].name} has no address of its own: ${shared} is used by ${others[1].name}`))).to.be.at.least(2)
-    expect(count(text, new RegExp(`Peer ${others[1].name} has no address of its own: ${shared} is used by ${others[0].name}`))).to.be.at.least(2)
+    expect(count(text, new RegExp(`left node ${others[0].name} with no address of its own: ${shared} is used by ${others[1].name}`))).to.be.at.least(2)
+    expect(count(text, new RegExp(`left node ${others[1].name} with no address of its own: ${shared} is used by ${others[0].name}`))).to.be.at.least(2)
   })
 
   it('uses advertised addresses as they are with pass-through', async function () {
