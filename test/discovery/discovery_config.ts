@@ -149,6 +149,10 @@ describe('discovery and translation config #noserver', function () {
       expect(() => new Config({ discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }] }, refreshTimeoutMs: 5000 } })).to.not.throw()
       expect(() => new Config({ tenderInterval: 30000, discovery: { provider: 'dns', dns: { names: ['a'] } } })).to.not.throw()
       expect(() => new Config({ tenderInterval: 200, discovery: { provider: 'dns', executionMode: 'tend', dns: { names: ['a'], timeoutMs: 100 } } })).to.not.throw()
+      // With no dns.timeoutMs the DNS timeout is the mode default, as in the
+      // C client: 2000 in thread mode, 80 in tend mode.
+      expect(() => new Config({ discovery: { provider: 'dns', dns: { names: ['a'] }, refreshTimeoutMs: 2000 } })).to.not.throw()
+      expect(() => new Config({ discovery: { provider: 'dns', dns: { names: ['a'] }, executionMode: 'tend', tendRefreshDeadlineMs: 80 } })).to.not.throw()
       // The limits apply only to a provider that refreshes.
       expect(() => new Config({ tenderInterval: 50000, discovery: { executionMode: 'tend', tendRefreshDeadlineMs: 50000 } })).to.not.throw()
     })
@@ -226,6 +230,8 @@ describe('discovery and translation config #noserver', function () {
       ['the default refresh interval below a long tend interval', { tenderInterval: 60000, discovery: { provider: 'dns', dns } }, /Discovery refresh interval 30000 must be greater or equal to the tend interval 60000/],
       ['a DNS timeout over the default refresh timeout', { discovery: { provider: 'dns', dns: { names: ['a'], timeoutMs: 10001 } } }, /DNS seed provider timeout 10001 must be less or equal to the discovery refresh timeout 10000/],
       ['a DNS timeout over the refresh timeout', { discovery: { provider: 'dns', dns: { names: ['a'], timeoutMs: 80 }, refreshTimeoutMs: 50 } }, /DNS seed provider timeout 80 must be less or equal to the discovery refresh timeout 50/],
+      ['the thread-mode DNS default over a lower refresh timeout', { discovery: { provider: 'dns', dns: { names: ['a'] }, refreshTimeoutMs: 1999 } }, /DNS seed provider timeout 2000 must be less or equal to the discovery refresh timeout 1999/],
+      ['the tend-mode DNS default over a lower tend deadline', { discovery: { provider: 'dns', dns: { names: ['a'] }, executionMode: 'tend', tendRefreshDeadlineMs: 79 } }, /DNS seed provider timeout 80 must be less or equal to the discovery tend refresh deadline 79/],
       ['a tend deadline over half the tend interval', { tenderInterval: 150, discovery: { provider: 'dns', dns, executionMode: 'tend', refreshIntervalMs: 1000 } }, /Invalid discovery tend refresh deadline: 100. Must be > 0 and <= tend interval \/ 2 \(75\)/],
       ['a DNS timeout over the tend deadline', { discovery: { provider: 'dns', dns: { names: ['a'], timeoutMs: 80 }, executionMode: 'tend', tendRefreshDeadlineMs: 50 } }, /DNS seed provider timeout 80 must be less or equal to the discovery tend refresh deadline 50/],
       ['aws-tags in tend mode', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }] }, executionMode: 'tend' } }, /'aws-tags' runs only in discovery.executionMode 'thread'/],
@@ -754,7 +760,7 @@ describe('useAlternateAccessAddress without an alternate address', function () {
     }))
     expect(error).to.be.instanceOf(Aerospike.AerospikeError)
     expect(error.code).to.equal(Aerospike.status.ERR_INVALID_NODE)
-    expect(error.message).to.match(/no alternate-access-address and use_services_alternate is true/)
+    expect(error.message).to.match(/no alternate-access-address and use_services_alternate \(useServicesAlternate\) is true/)
   })
 })
 

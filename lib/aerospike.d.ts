@@ -11052,7 +11052,7 @@ export interface DnsDiscoveryConfig {
      * resolver. It must not exceed <code>refreshTimeoutMs</code> (thread mode)
      * or <code>tendRefreshDeadlineMs</code> (tend mode).
      *
-     * @default 80
+     * @default 2000 in thread mode, 80 in tend mode
      */
     timeoutMs?: number | null;
     /**
