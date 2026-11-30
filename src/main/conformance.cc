@@ -236,6 +236,10 @@ struct Hosts {
 		}
 	}
 
+	Hosts() = default;
+	// The vector owns its storage: never copy it.
+	Hosts(const Hosts &) = delete;
+	Hosts &operator=(const Hosts &) = delete;
 	~Hosts() { as_vector_destroy(&v); }
 };
 
