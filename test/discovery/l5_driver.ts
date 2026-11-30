@@ -136,6 +136,52 @@ describe('L5 driver #noserver', function () {
     })
   })
 
+  describe('client config', function () {
+    // The contract's flags map to the client's own settings, and the client's
+    // own command retries are off: the driver retries.
+    function config (args: string[], password?: string): any {
+      const saved = process.env.AEROSPIKE_ADMIN_PASSWORD
+      if (password === undefined) delete process.env.AEROSPIKE_ADMIN_PASSWORD
+      else process.env.AEROSPIKE_ADMIN_PASSWORD = password
+      try {
+        const d = new driver.Driver(driver.parseArgs(args))
+        d.log = { fd: 1 }
+        return d.config()
+      } finally {
+        if (saved === undefined) delete process.env.AEROSPIKE_ADMIN_PASSWORD
+        else process.env.AEROSPIKE_ADMIN_PASSWORD = saved
+      }
+    }
+
+    it('maps port-map, the timeouts and no retries, with no user', function () {
+      const c = config(required)
+      expect(c.hosts).to.eql([{ addr: '127.0.0.1', port: 3000 }])
+      expect(c.tenderInterval).to.equal(250)
+      expect(c.connTimeoutMs).to.equal(1000)
+      expect(c.useAlternateAccessAddress).to.equal(false)
+      expect(c.translation).to.eql({ provider: 'port-map', portMap: { A: 'h:1' }, onMiss: 'strict' })
+      for (const policy of [c.policies.read, c.policies.write]) {
+        expect(policy).to.eql({ socketTimeout: 1000, totalTimeout: 1000, maxRetries: 0 })
+      }
+      expect(c).to.not.have.property('user')
+      expect(c).to.not.have.property('password')
+      expect(c).to.not.have.property('tls')
+    })
+
+    it('maps pass-through, the user with the password from the environment, and TLS', function () {
+      const args = ['--seed', 'db.example:4333', '--shape', 'pass-through', '--on-miss', 'pass-through',
+        '--tend-interval', '1000', '--timeout', '2000', '--namespace', 'test', '--set', 'l5',
+        '--user', 'admin', '--tls-name', 'db.example', '--tls-ca-file', '/ca.pem']
+      const c = config(args, 'secret')
+      expect(c.hosts).to.eql([{ addr: 'db.example', port: 4333, tlsname: 'db.example' }])
+      expect(c.useAlternateAccessAddress).to.equal(true)
+      expect(c.translation).to.eql({ provider: 'pass-through', onMiss: 'passThrough' })
+      expect(c.user).to.equal('admin')
+      expect(c.password).to.equal('secret')
+      expect(c.tls).to.eql({ enable: true, cafile: '/ca.pem' })
+    })
+  })
+
   describe('large command arguments', function () {
     it('accepts sizes whose longest key name fits in BYTES', function () {
       expect(driver.largeArgs(['large', 'mtu', '1048576', '8'])).to.be.true

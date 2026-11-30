@@ -52,7 +52,7 @@ the build would have no C client. Run it against a flattened copy that holds the
 submodule contents:
 
 ```text
-flat=/tmp/flat-l5 && rm -rf $flat && mkdir -p $flat
+flat=$HOME/flat-l5 && rm -rf $flat && mkdir -p $flat
 git archive HEAD | tar -x -C $flat
 c=$(git ls-tree HEAD aerospike-client-c | awk '{print $3}')
 git -C aerospike-client-c archive $c | tar -x -C $flat/aerospike-client-c
@@ -67,5 +67,5 @@ l2-proxy/run.sh --client-repo $flat --commit HEAD \
 ```
 
 On a Podman machine, the flattened copy and the results must be under a
-directory the machine shares, such as `/Users`. Against an https URL the harness
+directory the machine shares, such as your home directory. Against an https URL the harness
 clones the repository, and the manifest initializes the submodules itself.
