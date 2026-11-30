@@ -239,8 +239,8 @@ describe('JavaScript seed provider config #noserver', function () {
     const p = provider(() => [], false, { close: () => { closed++ } })
     const config: any = bridge.forNative(new Config({ discovery: { provider: p } }))
     config.discovery = Object.assign({}, config.discovery, { executionMode: 'tend' })
-    // The native constructor fails, which native.client() reports as null.
-    expect(native.client(config)).to.be.null
+    // The native constructor fails, which native.client() throws.
+    expect(() => native.client(config)).to.throw(/^Invalid client configuration/)
     await new Promise(resolve => setTimeout(resolve, 100))
     expect(closed).to.equal(1)
   })
@@ -1469,8 +1469,10 @@ describe('named JavaScript seed provider', function () {
         ['not a list item', ['x']],
         ['taken twice', [{ name: 'a', build: ok }, { name: 'a', build: ok }]]
       ]) {
-        // The native client answers an invalid config with null.
-        console.log(label + (native.client(Object.assign({}, base, { _seedProviders: seedProviders })) === null ? ' rejected' : ' accepted'))
+        // The native client throws for an invalid config.
+        let accepted = true
+        try { native.client(Object.assign({}, base, { _seedProviders: seedProviders })) } catch (err) { accepted = false }
+        console.log(label + (accepted ? ' accepted' : ' rejected'))
       }
       for (const build of [() => { throw new Error('boom') }, () => 42, () => ({}), () => ({ error: 7 }), () => ({ spec: 'x' })]) {
         const client = native.client(Object.assign({}, base, { configProvider: { path: file }, _seedProviders: [{ name: 'thrower', build }] }))
