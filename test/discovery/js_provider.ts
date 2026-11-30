@@ -239,8 +239,8 @@ describe('JavaScript seed provider config #noserver', function () {
     const p = provider(() => [], false, { close: () => { closed++ } })
     const config: any = bridge.forNative(new Config({ discovery: { provider: p } }))
     config.discovery = Object.assign({}, config.discovery, { executionMode: 'tend' })
-    // The native constructor fails, which native.client() throws.
-    expect(() => native.client(config)).to.throw(/^Invalid client configuration/)
+    // The native constructor fails, which native.client() throws, naming why.
+    expect(() => native.client(config)).to.throw(/^Invalid client configuration: Invalid discovery.provider: Binding seed provider requires thread execution mode$/)
     await new Promise(resolve => setTimeout(resolve, 100))
     expect(closed).to.equal(1)
   })

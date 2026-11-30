@@ -427,7 +427,7 @@ static int set_aws_seed_provider(as_config *config, Local<Object> obj,
 			Nan::Get(aws_obj, Nan::New("credentialsHook").ToLocalChecked()).ToLocalChecked();
 		if (hook_value->IsObject()) {
 			if (!bridges) {
-				as_v8_error(log, "discovery.aws.credentialsHook is not supported here");
+				config_error(log, "discovery.aws.credentialsHook is not supported here");
 				rc = AS_NODE_PARAM_ERR;
 				goto Cleanup;
 			}
@@ -531,7 +531,7 @@ static int get_optional_discovery_property(as_config *config, Local<Object> obj,
 		Nan::Get(discovery, Nan::New("provider").ToLocalChecked()).ToLocalChecked();
 	if (provider_value->IsObject()) {
 		if (!bridges) {
-			as_v8_error(log, "A JavaScript discovery.provider is not supported here");
+			config_error(log, "A JavaScript discovery.provider is not supported here");
 			return AS_NODE_PARAM_ERR;
 		}
 		JsBridge *bridge = JsBridge::Create(JsBridge::PROVIDER, provider_value.As<Object>());
@@ -544,7 +544,7 @@ static int get_optional_discovery_property(as_config *config, Local<Object> obj,
 		if (as_config_set_binding_seed_provider(config, JsBridge::Factory,
 												JsBridge::DestroyRegistration, bridge,
 												&err) != AEROSPIKE_OK) {
-			as_v8_error(log, "Invalid discovery.provider: %s", err.message);
+			config_error(log, "Invalid discovery.provider: %s", err.message);
 			bridge->ReleaseOwner();
 			bridge->ReleaseClient();
 			return AS_NODE_PARAM_ERR;
@@ -692,7 +692,7 @@ static int register_named_seed_providers(as_config *config, Local<Object> obj,
 			build_value = Nan::Get(item.As<Object>(), Nan::New("build").ToLocalChecked()).ToLocalChecked();
 		}
 		if (!name_value->IsString() || !build_value->IsFunction()) {
-			as_v8_error(log, "Invalid registered seed provider at index %u", i);
+			config_error(log, "Invalid registered seed provider at index %u", i);
 			return AS_NODE_PARAM_ERR;
 		}
 		Nan::Utf8String name(name_value);
@@ -705,7 +705,7 @@ static int register_named_seed_providers(as_config *config, Local<Object> obj,
 		if (as_config_register_binding_seed_provider(config, named->name.c_str(),
 													 JsNamedProvider::Factory, NULL, named,
 													 &err) != AEROSPIKE_OK) {
-			as_v8_error(log, "Invalid registered seed provider: %s", err.message);
+			config_error(log, "Invalid registered seed provider: %s", err.message);
 			delete named;
 			return AS_NODE_PARAM_ERR;
 		}
