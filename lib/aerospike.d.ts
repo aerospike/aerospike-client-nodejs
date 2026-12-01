@@ -12713,6 +12713,16 @@ export enum privilegeCode {
      */
     SINDEX_ADMIN,
     /**
+     * User can perform backup administration actions. Global scope only. Requires server version 8.2.1+.
+     * See {@link module:aerospike/privilegeCode.BACKUP_ADMIN} for the `--preview backup-restore` requirement.
+     */
+    BACKUP_ADMIN,
+    /**
+     * User can perform restore administration actions. Global scope only.
+     * See {@link module:aerospike/privilegeCode.BACKUP_ADMIN} for the server version and preview requirements.
+     */
+    RESTORE_ADMIN,
+    /**
      * User can read data.
      */
     READ,
