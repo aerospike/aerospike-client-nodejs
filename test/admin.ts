@@ -267,8 +267,10 @@ context('admin commands', function () {
       helper.skipUnlessVersion('>= 8.2.1', this)
 
       before(async function () {
-        // The "help" info command lists the info commands a node accepts. A node leaves out backup and restore unless
-        // it was started with --preview backup-restore.
+        // "help" is an undocumented info command. It returns the names of the info commands this node accepts,
+        // separated by semicolons, and needs no permission. The node leaves out the info commands of a preview feature
+        // that is disabled, so it only lists the "backup" and "restore" info commands if it was started with
+        // --preview backup-restore.
         const results = await client.infoAll('help')
         const enabled = results.every((result) => {
           const commands: string[] = Aerospike.info.parse(result.info).help
