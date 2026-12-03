@@ -11288,7 +11288,9 @@ export interface SeedCandidateContext {
  * A throw, a rejection or an invalid result fails that refresh: at connect
  * the client falls back to {@link Config#hosts}, or fails with
  * {@link status.ERR_SEED_DISCOVERY_FAILED} when there are none; later it logs
- * a warning and keeps the previous seeds. An empty list is a valid result.
+ * a warning and keeps the previous seeds. An empty list is a valid result: at
+ * connect it is handled like a failed refresh, and after connect it is used
+ * like any other result.
  * Results that arrive after <code>refreshTimeoutMs</code> are still used. For
  * a periodic provider that is up to <code>refreshIntervalMs</code> (or
  * <code>refreshTimeoutMs</code> if longer): a call that takes longer fails,
