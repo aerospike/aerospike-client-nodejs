@@ -435,6 +435,15 @@ Cleanup:
 	return rc;
 }
 
+static int get_optional_discovery_property(as_config *config, Local<Object> obj,
+										   const LogInfo *log);
+
+// For the L1 conformance runner (conformance.cc): the same code a client uses.
+int config_discovery_from_jsobject(as_config *config, Local<Object> obj, const LogInfo *log)
+{
+	return get_optional_discovery_property(config, obj, log);
+}
+
 /**
  * discovery is { provider, dns, aws, mergePolicy, executionMode,
  * refreshIntervalMs, refreshTimeoutMs, tendRefreshDeadlineMs }.
