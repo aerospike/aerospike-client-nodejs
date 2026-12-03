@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2013-2023 Aerospike, Inc.
+ * Copyright 2013-2026 Aerospike, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,11 +30,10 @@ Local<Object> status()
 {
 	Nan::EscapableHandleScope scope;
 	Local<Object> obj = Nan::New<Object>();
-	// Pluggable discovery codes (CLIENT-5735). Literal until the C client
-	// that defines AEROSPIKE_ERR_TRANSLATION_MISS and the others is pinned.
-	set(obj, "AEROSPIKE_ERR_SEED_DISCOVERY_FAILED", -27);
-	set(obj, "AEROSPIKE_ERR_TRANSLATION_COLLISION", -26);
-	set(obj, "AEROSPIKE_ERR_TRANSLATION_MISS", -25);
+	set(obj, "AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING", AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING);
+	set(obj, "AEROSPIKE_ERR_SEED_DISCOVERY_FAILED", AEROSPIKE_ERR_SEED_DISCOVERY_FAILED);
+	set(obj, "AEROSPIKE_ERR_TRANSLATION_COLLISION", AEROSPIKE_ERR_TRANSLATION_COLLISION);
+	set(obj, "AEROSPIKE_ERR_TRANSLATION_MISS", AEROSPIKE_ERR_TRANSLATION_MISS);
 	set(obj, "AEROSPIKE_METRICS_CONFLICT", AEROSPIKE_METRICS_CONFLICT);
 	set(obj, "AEROSPIKE_TXN_ALREADY_ABORTED", AEROSPIKE_TXN_ALREADY_ABORTED);
 	set(obj, "AEROSPIKE_TXN_ALREADY_COMMITTED", AEROSPIKE_TXN_ALREADY_COMMITTED);
