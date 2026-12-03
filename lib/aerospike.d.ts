@@ -1446,10 +1446,9 @@ export class Query {
      * rank last and still count toward k. Records that tie on every order key rank by digest,
      * lowest first. For a DOUBLE key, NaN ranks above every other value, and -0.0 equals 0.0.
      *
-     * If a projection operation fails on any record, such as a list operation on a bin that isn't
-     * a list, the query fails with that operation's error, for example
-     * {@link statusNamespace.ERR_BIN_INCOMPATIBLE_TYPE|ERR_BIN_INCOMPATIBLE_TYPE} (12). A query
-     * with more than 32,768 operations is rejected with
+     * If a projection operation fails on a record, such as a list operation on a bin that isn't
+     * a list, the record is left out of the results, as in a query without Top-K, and doesn't
+     * count toward k. A query with more than 32,768 operations is rejected with
      * {@link statusNamespace.ERR_REQUEST_INVALID|ERR_REQUEST_INVALID} (4).
      *
      * The server can also end a Top-K query, and the client doesn't retry either error; run the

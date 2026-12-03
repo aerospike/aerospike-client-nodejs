@@ -178,8 +178,7 @@ describe('Vector search combinations against the reference', function () {
     await randomSearches()
   })
 
-  // Skipped until the server follows R19: 8.2.1 fails the query with rc 26 instead of leaving the records out.
-  it.skip('random searches where some distances are unknown (R19, AO-09)', async function () {
+  it('random searches where some distances are unknown (R19, AO-09)', async function () {
     await randomSearches('unknowns')
   })
 })
