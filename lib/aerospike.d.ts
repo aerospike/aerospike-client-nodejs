@@ -7988,8 +7988,8 @@ export class Config {
      * resolves DNS names to seed hosts, and with <code>provider: 'aws-tags'</code>
      * it lists EC2 instances by tag; it does so at connect and refreshes them.
      * With either provider and no <code>hosts</code>, there is no
-     * <code>localhost</code> default. If discovery fails at connect and no
-     * seed host is left, connect fails with
+     * <code>localhost</code> default. If discovery fails or returns no hosts
+     * at connect and no seed host is left, connect fails with
      * {@link status.ERR_SEED_DISCOVERY_FAILED}. See {@link DiscoveryConfig}.
      *
      * @example
@@ -8016,7 +8016,9 @@ export class Config {
      * answers as a node the client already knows, is skipped and the peer
      * tries its next address. A peer left with no address of its own is not
      * added; it is logged as a warning and tried again on every tend, and a
-     * node the client already uses is kept. Connect fails with
+     * node the client already uses is kept. A seed whose advertised addresses
+     * all miss is not used either: it is logged as a warning on every seed
+     * attempt and the next seed is tried. Connect fails with
      * {@link status.ERR_TRANSLATION_MISS} or
      * {@link status.ERR_TRANSLATION_COLLISION} only when that error is the
      * reason no usable node is left. See {@link TranslationConfig}.
@@ -10662,8 +10664,8 @@ export interface ConfigOptions {
      * resolves DNS names to seed hosts, and with <code>provider: 'aws-tags'</code>
      * it lists EC2 instances by tag; it does so at connect and refreshes them.
      * With either provider and no <code>hosts</code>, there is no
-     * <code>localhost</code> default. If discovery fails at connect and no
-     * seed host is left, connect fails with
+     * <code>localhost</code> default. If discovery fails or returns no hosts
+     * at connect and no seed host is left, connect fails with
      * {@link status.ERR_SEED_DISCOVERY_FAILED}. See {@link DiscoveryConfig}.
      *
      * @example
@@ -10690,7 +10692,9 @@ export interface ConfigOptions {
      * answers as a node the client already knows, is skipped and the peer
      * tries its next address. A peer left with no address of its own is not
      * added; it is logged as a warning and tried again on every tend, and a
-     * node the client already uses is kept. Connect fails with
+     * node the client already uses is kept. A seed whose advertised addresses
+     * all miss is not used either: it is logged as a warning on every seed
+     * attempt and the next seed is tried. Connect fails with
      * {@link status.ERR_TRANSLATION_MISS} or
      * {@link status.ERR_TRANSLATION_COLLISION} only when that error is the
      * reason no usable node is left. See {@link TranslationConfig}.
@@ -10983,9 +10987,12 @@ export interface ConfigOptions {
      * <code>access-address</code>.
      *
      * When on, every node must have an <code>alternate-access-address</code>.
-     * A node without one is logged at error level and skipped. Connect fails
-     * with {@link status.ERR_INVALID_NODE} if the seed has none, or if the
-     * seed is the only node connected when a peer without one is found.
+     * A node without one is logged at warning level and skipped: a seed is
+     * not used, and a peer is not added and is logged again on every tend.
+     * Connect fails with {@link status.ERR_ALTERNATE_ADDRESS_MISSING} if no
+     * seed is usable, or if the seed is the only node connected because a
+     * peer that answered has none. A peer that the seed's alternate peers
+     * list leaves out does not fail connect.
      *
      * @default false
      *
@@ -11390,14 +11397,15 @@ export interface DiscoveryConfig {
      * <code>hosts</code> when discovery returns none. Use it when
      * <code>hosts</code> is only an emergency fallback.</li>
      * </ul>
-     * With any policy, a discovery failure at connect falls back to
-     * <code>hosts</code>, and a failed refresh after connect keeps the
-     * previous seeds. A successful refresh is used even when the combined
-     * list is empty; then, while the client has no node, it reconnects only
-     * after a later refresh returns a seed. <code>'aws-tags'</code> returns
-     * an empty result when no running instance matches, while
-     * <code>'dns'</code> fails when no name resolves. To keep a fallback
-     * while discovery returns nothing, use <code>'merge'</code> or
+     * With any policy, a discovery failure or an empty result at connect
+     * falls back to <code>hosts</code>; with none, connect fails with
+     * {@link status.ERR_SEED_DISCOVERY_FAILED}. A failed refresh after
+     * connect keeps the previous seeds. A successful refresh after connect is
+     * used even when the combined list is empty; then, while the client has no
+     * node, it reconnects only after a later refresh returns a seed.
+     * <code>'aws-tags'</code> returns an empty result when no running instance
+     * matches, while <code>'dns'</code> fails when no name resolves. To keep a
+     * fallback while discovery returns nothing, use <code>'merge'</code> or
      * <code>'discoveryOnly'</code> with <code>hosts</code>. The combined list has each <code>host:port</code> once:
      * the first occurrence wins, with its TLS name.
      *
@@ -11435,12 +11443,14 @@ export interface DiscoveryConfig {
      *
      * The deadline is declared, not enforced: the refresh runs on the tend
      * thread, so while it runs no other tending happens, which can slow
-     * commands. A refresh that runs past the deadline is logged and its
-     * result discarded. After three in a row the provider is no longer called
-     * and the seeds go back to those found at connect, with an error in the
-     * log, until a new client is created. Only the dns provider runs in tend
-     * mode, and its <code>timeoutMs</code> must fit within the deadline, which
-     * in practice means a local resolver.
+     * commands. A refresh that runs past the deadline is logged as a warning
+     * and counted. A successful one is still used; a failed one keeps the
+     * previous seeds. After three late refreshes in a row the provider is no
+     * longer called and the last seeds it supplied are kept, with an error in
+     * the log, until a new client is created. An on-time refresh resets the
+     * count; a late one does not. Only the dns provider runs in tend mode, and
+     * its <code>timeoutMs</code> must fit within the deadline, which in
+     * practice means a local resolver.
      *
      * @default 100
      */
@@ -11460,9 +11470,10 @@ export interface DiscoveryConfig {
  * once per name; that fallback will be removed in the next major release.
  *
  * With {@link Config#useAlternateAccessAddress}, a node that has no
- * alternate access address is an error: it is logged at error level and the
- * node is skipped, and if the seed is the only node connected at that point,
- * connect fails with {@link status.ERR_INVALID_NODE}.
+ * alternate access address is skipped and logged at warning level, and if no
+ * seed is usable, or the seed is the only node connected because a peer that
+ * answered has none, connect fails with
+ * {@link status.ERR_ALTERNATE_ADDRESS_MISSING}.
  *
  * Invalid settings throw an {@link AerospikeError} with code
  * {@link status.ERR_CLIENT} when the client is created.
@@ -11523,7 +11534,9 @@ export interface TranslationConfig {
      * What happens to an advertised address that isn't mapped, with any
      * provider including {@link Config#ipMap}: <code>'passThrough'</code>
      * connects to it anyway; <code>'strict'</code> skips that node, logs a
-     * warning and checks it again on every tend.
+     * warning and checks it again on every tend. A seed is skipped only when
+     * every address it advertises misses, and with <code>'passThrough'</code>
+     * no seed is skipped.
      *
      * @default 'passThrough'
      */
@@ -13366,6 +13379,16 @@ export enum privilegeCode {
      * User can perform secondary index administration actions.
      */
     SINDEX_ADMIN,
+    /**
+     * User can perform backup administration actions. Global scope only. Requires server version 8.2.1+.
+     * See {@link module:aerospike/privilegeCode.BACKUP_ADMIN} for the `--preview backup-restore` requirement.
+     */
+    BACKUP_ADMIN,
+    /**
+     * User can perform restore administration actions. Global scope only.
+     * See {@link module:aerospike/privilegeCode.BACKUP_ADMIN} for the server version and preview requirements.
+     */
+    RESTORE_ADMIN,
     /**
      * User can read data.
      */
@@ -19878,6 +19901,7 @@ export namespace filter {
  * 
  * | Status                                            | Status (without prefix)                 | Status Code |
  * |---------------------------------------------------|-----------------------------------------|-------------|
+ * | {@link AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING}   | {@link ERR_ALTERNATE_ADDRESS_MISSING}   |    -28      |
  * | {@link AEROSPIKE_ERR_SEED_DISCOVERY_FAILED}       | {@link ERR_SEED_DISCOVERY_FAILED}       |    -27      |
  * | {@link AEROSPIKE_ERR_TRANSLATION_COLLISION}       | {@link ERR_TRANSLATION_COLLISION}       |    -26      |
  * | {@link AEROSPIKE_ERR_TRANSLATION_MISS}            | {@link ERR_TRANSLATION_MISS}            |    -25      |
@@ -19984,11 +20008,23 @@ export namespace filter {
  */
 declare namespace statusNamespace {
     /**
-     * The seed provider failed at connect, and no configured seed host is left.
+     * {@link Config.useAlternateAccessAddress} is on and a node has no
+     * alternate access address.
+     */
+    export const AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING = -28;
+    /**
+     * {@link Config.useAlternateAccessAddress} is on and a node has no
+     * alternate access address.
+     */
+    export const ERR_ALTERNATE_ADDRESS_MISSING = -28;
+    /**
+     * The seed provider failed or returned no hosts at connect, and no
+     * configured seed host is left.
      */
     export const AEROSPIKE_ERR_SEED_DISCOVERY_FAILED = -27;
     /**
-     * The seed provider failed at connect, and no configured seed host is left.
+     * The seed provider failed or returned no hosts at connect, and no
+     * configured seed host is left.
      */
     export const ERR_SEED_DISCOVERY_FAILED = -27;
     /**

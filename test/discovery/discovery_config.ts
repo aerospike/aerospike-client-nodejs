@@ -787,13 +787,26 @@ describe('discovery with the aws-tags provider', function () {
     expect(error.message).to.match(/Seed provider aws-tags failed and no seed host is left/)
   })
 
-  it('treats an empty EC2 listing as a result, not a discovery failure', async function () {
+  it('fails with ERR_SEED_DISCOVERY_FAILED when EC2 lists no instance and there are no hosts', async function () {
     const ec2 = await startEc2Server([])
     try {
       const error = await connectError(awsConfig(ec2.endpoint))
-      expect(error.code).to.not.equal(Aerospike.status.ERR_SEED_DISCOVERY_FAILED)
-      // An empty result is published, so connect has no seed host at all.
-      expect(error.message).to.match(/No seed host to connect to/)
+      expect(error.code).to.equal(Aerospike.status.ERR_SEED_DISCOVERY_FAILED)
+      expect(error.message).to.match(/Seed provider aws-tags returned no hosts and no seed host is left/)
+    } finally {
+      await ec2.stop()
+    }
+  })
+
+  it('connects through the configured hosts when EC2 lists no instance', async function () {
+    const ec2 = await startEc2Server([])
+    try {
+      const client: Cli = await Aerospike.connect(Object.assign(awsConfig(ec2.endpoint), { hosts: [seed] }))
+      try {
+        expect(client.isConnected()).to.be.true
+      } finally {
+        client.close()
+      }
     } finally {
       await ec2.stop()
     }
@@ -870,7 +883,7 @@ describe('discovery and translation with dynamic config', function () {
 
 describe('useAlternateAccessAddress without an alternate address', function () {
   // N-14: a node with no alternate-access-address fails loudly at connect.
-  it('fails to connect with ERR_INVALID_NODE, naming the setting', async function () {
+  it('fails to connect with ERR_ALTERNATE_ADDRESS_MISSING, naming the setting', async function () {
     const reply: string = await helper.client.infoAny('service-clear-alt')
     if (helper.config.tls != null || reply.split('\t')[1]?.trim() !== '') this.skip()
     const error = await connectError(Object.assign({}, helper.config, {
@@ -878,7 +891,7 @@ describe('useAlternateAccessAddress without an alternate address', function () {
       log: { level: Aerospike.log.OFF }
     }))
     expect(error).to.be.instanceOf(Aerospike.AerospikeError)
-    expect(error.code).to.equal(Aerospike.status.ERR_INVALID_NODE)
+    expect(error.code).to.equal(Aerospike.status.ERR_ALTERNATE_ADDRESS_MISSING)
     expect(error.message).to.match(/no alternate-access-address and use_services_alternate \(useServicesAlternate\) is true/)
   })
 
@@ -891,18 +904,17 @@ describe('useAlternateAccessAddress without an alternate address', function () {
       useAlternateAccessAddress: true,
       log: { level: Aerospike.log.OFF }
     }))
-    expect(error.code).to.equal(Aerospike.status.ERR_INVALID_NODE)
+    expect(error.code).to.equal(Aerospike.status.ERR_ALTERNATE_ADDRESS_MISSING)
     expect(error.message).to.not.match(/tlsName/)
   })
 })
 
 describe('translation on a single node', function () {
-  // A single node advertises no peers, so translation never runs; these check
-  // that each translator is accepted at connect and the client works.
+  // A single node advertises no peers, so translation never runs for a peer;
+  // these check that each translator is accepted at connect and the client works.
   const translators: Array<[string, any]> = [
     ['port-map', { provider: 'port-map', portMap: { '192.0.2.1:3000': '127.0.0.1:3000' } }],
-    ['pass-through', { provider: 'pass-through' }],
-    ['port-map with strict onMiss', { provider: 'port-map', portMap: { BB9000000000000: '127.0.0.1:3000' }, onMiss: 'strict' }]
+    ['pass-through', { provider: 'pass-through' }]
   ]
 
   translators.forEach(([name, translation]) => {
@@ -913,6 +925,37 @@ describe('translation on a single node', function () {
       } finally {
         client.close()
       }
+    })
+  })
+
+  // onMiss strict does apply to the seed: a seed whose advertised addresses
+  // all miss is not used.
+  describe('with onMiss strict', function () {
+    const hosts: any = helper.config.hosts
+    const seed: any = Array.isArray(hosts) ? hosts[0] : null
+
+    before(function () {
+      if (!seed || helper.config.tls != null) this.skip()
+    })
+
+    it('connects when the address the node advertises is mapped', async function () {
+      const reply: string = await helper.client.infoAny('service-clear-std')
+      const advertised: string = reply.split('\t')[1].trim().split(';')[0]
+      const translation = { provider: 'port-map' as const, portMap: { [advertised]: `${seed.addr}:${seed.port}` }, onMiss: 'strict' as const }
+      const client: Cli = await Aerospike.connect(Object.assign({}, helper.config, { translation }))
+      try {
+        expect(client.isConnected()).to.be.true
+      } finally {
+        client.close()
+      }
+    })
+
+    it('fails to connect with ERR_TRANSLATION_MISS when none of its addresses is mapped', async function () {
+      const translation = { provider: 'port-map' as const, portMap: { '192.0.2.1:3000': `${seed.addr}:${seed.port}` }, onMiss: 'strict' as const }
+      const error = await connectError(Object.assign({}, helper.config, { translation, log: { level: Aerospike.log.OFF } }))
+      expect(error).to.be.instanceOf(Aerospike.AerospikeError)
+      expect(error.code).to.equal(Aerospike.status.ERR_TRANSLATION_MISS)
+      expect(error.message).to.match(/has no mapping for node/)
     })
   })
 })

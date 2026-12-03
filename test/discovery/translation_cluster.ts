@@ -234,11 +234,23 @@ describe('address translation against a multi-node cluster', function () {
 
   it('connects to the seed alone when strict skips every peer', async function () {
     // Intended (testing strategy P-11, C test translation_wrong_list_miss): a
-    // strict miss skips the peer, logs it and retries every tend. A miss alone
-    // never fails connect (the seed is never translated).
-    const portMap = { '192.0.2.1:3000': `${seedHost}:1` }
+    // strict miss skips the peer, logs it and retries every tend. A miss on a
+    // peer alone never fails connect. The seed's own address is mapped, because
+    // a seed whose advertised addresses all miss is not used (next test).
+    const seed = nodes[nodes.length - 1]
+    const portMap = { [seed.advertised]: `${seedHost}:${seedPort}` }
     const found = await connectedAddresses({ translation: { provider: 'port-map', portMap, onMiss: 'strict' } }, 1)
     expect(found).to.eql([`${seedHost}:${seedPort}`])
+  })
+
+  it('fails connect with ERR_TRANSLATION_MISS when strict misses every address of the seed', async function () {
+    // C client: a seed whose advertised addresses all miss is not used, and
+    // connect fails with -25 when no seed is left.
+    const portMap = { '192.0.2.1:3000': `${seedHost}:1` }
+    const error = await connectError({ hosts, log, translation: { provider: 'port-map', portMap, onMiss: 'strict' } })
+    expect(error, 'connect should fail').to.not.be.null
+    expect(error.code).to.equal(Aerospike.status.ERR_TRANSLATION_MISS)
+    expect(error.message).to.match(/has no mapping for node/)
   })
 
   // Tech spec: -25 and -26 come from connect only when they are the reason no
@@ -248,8 +260,10 @@ describe('address translation against a multi-node cluster', function () {
   it('fails connect with ERR_TRANSLATION_MISS when a strict miss leaves only the seed', async function () {
     const [dead, ...unmapped] = nodes.filter(node => node.port !== seedPort)
     expect(unmapped).to.not.be.empty
-    // One peer is mapped to a port nothing listens on; the others miss.
-    const portMap = { [dead.advertised]: `${seedHost}:1` }
+    // The seed is mapped, so it is used. One peer is mapped to a port nothing
+    // listens on; the others miss.
+    const seed = nodes[nodes.length - 1]
+    const portMap = { [seed.advertised]: `${seedHost}:${seedPort}`, [dead.advertised]: `${seedHost}:1` }
     const error = await connectError({ hosts, log, translation: { provider: 'port-map', portMap, onMiss: 'strict' } })
     expect(error, 'connect should fail').to.not.be.null
     expect(error.code).to.equal(Aerospike.status.ERR_TRANSLATION_MISS)
