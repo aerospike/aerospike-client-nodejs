@@ -39,7 +39,7 @@ describe('Top-K with projection operations', function () {
   skipUnlessTopKQueriesRun(this)
   afterEach(removeLoadedSets)
 
-  it('fails when an operation fails on a record, where a plain query leaves the record out (AE-04)', async function () {
+  it('leaves out a record where an operation fails, as a plain query does, and it takes none of the k places (AE-04)', async function () {
     const set = await loadSet([{ n: 1, l: [1] }, { n: 2, l: [1, 2] }, { n: 100, l: 7 }])
     const project = (q: any) => { q.ops = [operations.read('n'), lists.size('l')] }
 
@@ -47,11 +47,10 @@ describe('Top-K with projection operations', function () {
     project(plain)
     expect(values(await plain.results(), 'n').sort()).to.eql([1, 2])
 
-    const query = helper.client.query(helper.namespace, set)
-    project(query)
-    query.orderBy('n', INTEGER, DESC)
-    query.topK(3)
-    expect((await errorFrom(() => query.results()))?.code).to.equal(status.ERR_BIN_INCOMPATIBLE_TYPE)
+    // The record with n = 100 fails its list operation, though it ranks first.
+    const byNDesc = (q: any) => { project(q); q.orderBy('n', INTEGER, DESC) }
+    expect(values(await topK(set, byNDesc, 3), 'n')).to.eql([2, 1])
+    expect(values(await topK(set, byNDesc, 1), 'n')).to.eql([2])
   })
 
   it('accepts 32,768 operations and rejects more when the query starts, as the server does (AE-05)', async function () {
