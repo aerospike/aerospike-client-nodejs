@@ -481,11 +481,11 @@ describe('conformance test environment', function () {
       }, 20000)
     })
 
-    it('fails with ERR_INVALID_NODE, naming the setting, when a node has no alternate address', async function () {
+    it('fails with ERR_ALTERNATE_ADDRESS_MISSING, naming the setting, when a node has no alternate address', async function () {
       for (const seed of [node('MISSING_NODE_A'), node('MISSING_NODE_B')]) {
         const error = await connectError(config(seed, logFile()))
         expect(error, `seeded at ${seed.name}`).to.be.instanceOf(Aerospike.AerospikeError)
-        expect(error.code).to.equal(Aerospike.status.ERR_INVALID_NODE)
+        expect(error.code).to.equal(Aerospike.status.ERR_ALTERNATE_ADDRESS_MISSING)
         expect(error.message).to.match(/use_services_alternate/)
       }
     })
