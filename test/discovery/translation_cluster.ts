@@ -302,19 +302,33 @@ describe('address translation against a multi-node cluster', function () {
     expect(count(text, new RegExp(`left node ${others[1].name} with no address of its own: ${shared} is used by ${others[0].name}`))).to.be.at.least(2)
   })
 
+  // The alternate address the seed advertises for itself. Under strict, a seed
+  // whose addresses all miss is not used, so a map used with
+  // useAlternateAccessAddress has to cover it.
+  async function seedAlternateAddress (): Promise<string> {
+    const text = await info(seedHost, seedPort, 'service-clear-alt')
+    return text.trim().split(';')[0]
+  }
+
   it('misses every peer when a port-map keyed on standard addresses is used with the alternate list (U-13)', async function () {
     // Nodes advertise container addresses as standard and hostnames as
     // alternate. A map written against the standard list, used with
     // useAlternateAccessAddress, matches no alternate address: under strict
     // every peer misses, and the miss names the alternate list (design G-18).
-    const { found, text } = await connectWithLog({ useAlternateAccessAddress: true, translation: { provider: 'port-map', portMap: portMapByAddress(), onMiss: 'strict' } }, 1)
+    // The seed's alternate address is mapped, so the seed is still used.
+    const seedAlternate = await seedAlternateAddress()
+    const portMap = { ...portMapByAddress(), [seedAlternate]: `${seedHost}:${seedPort}` }
+    const { found, text } = await connectWithLog({ useAlternateAccessAddress: true, translation: { provider: 'port-map', portMap, onMiss: 'strict' } }, 1)
     expect(found).to.eql([`${seedHost}:${seedPort}`])
     expect(text).to.match(/has no mapping for node .* in the alternate list/)
   })
 
   it('reaches every node through a port-map keyed on alternate addresses, under strict (CT-12)', async function () {
+    // The alternate peers list leaves out the seed, so its alternate address is added.
     const altPeers = await advertisedPeers(seedHost, seedPort, 'peers-clear-alt')
     const portMap = Object.fromEntries(altPeers.map(peer => [`${peer.host}:${peer.port}`, `${seedHost}:${peer.port}`]))
+    const seedAlternate = await seedAlternateAddress()
+    portMap[seedAlternate] = `${seedHost}:${seedPort}`
     const { found, text } = await connectWithLog({ useAlternateAccessAddress: true, translation: { provider: 'port-map', portMap, onMiss: 'strict' } }, nodes.length)
     expect(found).to.eql(reachable())
     expect(text).to.not.match(/has no mapping/)
