@@ -255,8 +255,7 @@ describe('Top-K on each query path', function () {
     expect(values(all, 'negM').slice(3).every(value => value == null), 'the two without m have no value').to.be.true
   })
 
-  // Skipped until the server follows R19: 8.2.1 fails the query with rc 26 instead.
-  it.skip('orders by a computed bin; records it cannot compute drop out by default (R19, AO-10)', async function () {
+  it('orders by a computed bin; records it cannot compute drop out by default (R19, AO-10)', async function () {
     const computable = await topK(await loadComputed(), byNegatedM(exp.expReadFlags.DEFAULT), 5)
     expect(values(computable, 'negM')).to.eql([-1, -2, -3])
   })

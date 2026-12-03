@@ -171,8 +171,7 @@ describe('Vector search with Top-K', function () {
     return loadVectors(all, all.map((_, i) => ({ id: i })))
   }
 
-  // Skipped until the server follows R19: 8.2.1 fails the query with rc 26 instead.
-  it.skip('leaves out records whose distance is unknown by default (R19, AO-09)', async function () {
+  it('leaves out records whose distance is unknown by default (R19, AO-09)', async function () {
     const known = await topK(await loadWithUnknowns(), bySimilarity(DOT_PRODUCT, query), 10)
     expect(known.map(r => r.bins.d)).to.eql([1, 1, 0])
     expect(known.slice(0, 2).map(r => r.bins.id).sort()).to.eql([0, 2])
