@@ -463,8 +463,10 @@ describe('L5 driver against a server', function () {
     const probePort = (listener.address() as net.AddressInfo).port
     await new Promise<void>(resolve => listener.close(() => resolve()))
 
-    const env = Object.assign({}, process.env)
-    if (helper.config.password) process.env.AEROSPIKE_ADMIN_PASSWORD = helper.config.password
+    // The password goes to the driver process only. Never replace process.env:
+    // a plain object in its place stops later tests' variables, such as
+    // AEROSPIKE_CLIENT_CONFIG_URL, from reaching the C client.
+    const env: NodeJS.ProcessEnv = helper.config.password ? { AEROSPIKE_ADMIN_PASSWORD: helper.config.password } : {}
     let reopened: net.Server | null = null
     // The watch starts first, so it sees the port closed before it opens; a
     // watch runs alongside the commands after it.
@@ -483,10 +485,9 @@ describe('L5 driver against a server', function () {
         [100, 'bogus command'],
         [100, 'serve'],
         [100, 'quit']
-      ])
+      ], 60000, env)
     } finally {
       clearTimeout(opener)
-      process.env = env
       if (reopened !== null) (reopened as net.Server).close()
     }
 
