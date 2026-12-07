@@ -25,12 +25,6 @@
 //
 // Run by test/discovery/l5-aws.manifest as L5_DRIVER.
 
-// Reachability checks (info) and the watch's DNS lookups run on libuv's thread
-// pool, 4 threads by default, where a few nodes that time out at once would
-// hold up the rest. The C and Java drivers use their own threads. Set before
-// anything uses the pool.
-if (process.env.UV_THREADPOOL_SIZE === undefined) process.env.UV_THREADPOOL_SIZE = '64'
-
 const crypto = require('crypto')
 const dns = require('dns')
 const fs = require('fs')
@@ -53,7 +47,8 @@ const PROBE_CONNECT_MS = 50
 const SERVING_ROUNDS = 3
 const USABLE_WAIT_MS = 60000
 const KEY_SEARCH_LIMIT = 1000000
-const QUIT_WAIT_MS = 30000
+// The contract's 30 s; the driver's own tests shorten it.
+const QUIT_WAIT_MS = Number(process.env.L5_DRIVER_QUIT_WAIT_MS) || 30000
 const LARGE_BYTES_MAX = 64 * 1024 * 1024
 const LARGE_KEYS_MAX = 100000
 const LOG_POLL_MS = 50
@@ -73,6 +68,10 @@ function sleep (ms) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+// Waits 1 ms without leaving the current call, so a full pipe is retried
+// without spinning while the write stays synchronous.
+const pause = new Int32Array(new SharedArrayBuffer(4))
+
 function writeFd (fd, text) {
   const line = Buffer.from(text)
   let offset = 0
@@ -81,6 +80,7 @@ function writeFd (fd, text) {
       offset += fs.writeSync(fd, line, offset)
     } catch (err) {
       if (err.code !== 'EAGAIN') throw err
+      Atomics.wait(pause, 0, 0, 1)
     }
   }
 }
@@ -224,7 +224,9 @@ function parseArgs (argv) {
 class LogTail {
   constructor (isReady) {
     this.isReady = isReady
-    this.file = path.join(os.tmpdir(), `aerospike-l5-driver-${process.pid}.log`)
+    // A new private directory, so no other user can know or replace the path.
+    this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aerospike-l5-driver-'))
+    this.file = path.join(this.dir, 'client.log')
     this.fd = fs.openSync(this.file, 'w+')
     this.offset = 0
     this.partial = ''
@@ -267,7 +269,7 @@ class LogTail {
     this.read()
     fs.closeSync(this.fd)
     try {
-      fs.unlinkSync(this.file)
+      fs.rmSync(this.dir, { recursive: true, force: true })
     } catch (err) {}
   }
 }
@@ -314,6 +316,9 @@ class Driver {
     this.lastKey = null
     this.unownedSince = null
     this.longestUnownedMs = 0
+    this.nodeCounts = new Map()
+    this.clientErrors = 0
+    this.clientTimeouts = 0
     this.watching = null
     this.quitting = false
     this.workers = []
@@ -325,6 +330,7 @@ class Driver {
     const host = { addr: o.seed.host, port: o.seed.port }
     if (o.tlsName !== undefined) host.tlsname = o.tlsName
     const attempt = { socketTimeout: o.timeout, totalTimeout: o.timeout, maxRetries: 0 }
+    const onMiss = o.onMiss === 'strict' ? 'strict' : 'passThrough'
     const config = {
       hosts: [host],
       tenderInterval: o.tendInterval,
@@ -337,8 +343,8 @@ class Driver {
       },
       useAlternateAccessAddress: o.shape === 'pass-through',
       translation: o.shape === 'pass-through'
-        ? { provider: 'pass-through', onMiss: o.onMiss === 'strict' ? 'strict' : 'passThrough' }
-        : { provider: 'port-map', portMap: o.portMap, onMiss: o.onMiss === 'strict' ? 'strict' : 'passThrough' }
+        ? { provider: 'pass-through', onMiss }
+        : { provider: 'port-map', portMap: o.portMap, onMiss }
     }
     if (o.user !== undefined) {
       config.user = o.user
@@ -352,22 +358,32 @@ class Driver {
   }
 
   async start () {
-    this.log = new LogTail(() => this.ready)
-    const level = { warn: Aerospike.log.WARN, info: Aerospike.log.INFO, debug: Aerospike.log.DEBUG }[this.options.clientLog]
-    Aerospike.setDefaultLogging({ level, file: this.log.fd })
-    this.log.start()
     try {
+      this.log = new LogTail(() => this.ready)
+      const level = { warn: Aerospike.log.WARN, info: Aerospike.log.INFO, debug: Aerospike.log.DEBUG }[this.options.clientLog]
+      Aerospike.setDefaultLogging({ level, file: this.log.fd })
+      this.log.start()
       this.client = await Aerospike.connect(this.config())
     } catch (err) {
       write({ type: 'error', t: now(), message: `client not created: ${message(err)}` }, { stdout: true })
       process.stderr.write(`ERROR: client not created: ${message(err)}\n`)
-      this.log.stop()
+      if (this.log !== null) this.log.stop()
       process.exit(3)
     }
+    // Nothing that goes wrong in a worker, a command or a watch may stop the
+    // driver: the contract's exit statuses are only 0, 2 and 3. It becomes an
+    // error line instead.
     for (let w = 0; w < this.options.workers; w++) {
-      this.workers.push(this.work(w))
+      this.workers.push(this.work(w).catch(err => this.internalError('load', err)))
     }
-    this.commands()
+    this.commands().catch(err => {
+      this.internalError('commands', err)
+      return this.quit()
+    })
+  }
+
+  internalError (what, err) {
+    write({ type: 'error', t: now(), message: `${what} failed: ${message(err)}` })
   }
 
   // Polling, heartbeats and reachability start with ready, the first line.
@@ -507,11 +523,32 @@ class Driver {
       snapshot.owners = routing.owners
       snapshot.longestUnownedMs = Math.max(this.longestUnownedMs, open)
     }
+    this.countClientErrors()
+    snapshot.clientErrors = this.clientErrors
+    snapshot.clientTimeouts = this.clientTimeouts
     snapshot.succeeded = this.succeeded
     snapshot.failed = this.failed
     snapshot.maxLatencyMs = this.maxLatencyMs
     snapshot.lastError = this.lastError
     write(snapshot)
+  }
+
+  // The client's error and timeout counts, summed over nodes. Each node counts
+  // from zero when the client adds it, and its counts go when it is removed, so
+  // the totals add up each node's increases and never go down.
+  countClientErrors () {
+    const nodes = this.client.stats().nodes
+    const present = new Set()
+    for (const node of nodes) {
+      present.add(node.name)
+      const last = this.nodeCounts.get(node.name) || { errors: 0, timeouts: 0 }
+      this.clientErrors += node.errorCount >= last.errors ? node.errorCount - last.errors : node.errorCount
+      this.clientTimeouts += node.timeoutCount >= last.timeouts ? node.timeoutCount - last.timeouts : node.timeoutCount
+      this.nodeCounts.set(node.name, { errors: node.errorCount, timeouts: node.timeoutCount })
+    }
+    for (const name of this.nodeCounts.keys()) {
+      if (!present.has(name)) this.nodeCounts.delete(name)
+    }
   }
 
   checkReachable () {
@@ -550,7 +587,13 @@ class Driver {
   async commands () {
     const lines = readline.createInterface({ input: process.stdin, terminal: false })
     for await (const line of lines) {
-      if (await this.command(line.trim()) === false) break
+      let more = true
+      try {
+        more = await this.command(line.trim())
+      } catch (err) {
+        this.internalError(line.trim(), err)
+      }
+      if (more === false) break
     }
     await this.quit()
   }
@@ -578,7 +621,7 @@ class Driver {
         }
         if (!valid) malformed()
         else if (this.watching !== null) write({ type: 'error', t: now(), message: `a watch is already running: ${line}` })
-        else this.watching = this.watch(words[1], words[2])
+        else this.watching = this.watch(words[1], words[2]).catch(err => this.internalError(line, err))
         return true
       }
       case 'large':
@@ -811,6 +854,12 @@ function connects (address, port) {
 }
 
 function main () {
+  // Reachability checks (info) and the watch's DNS lookups run on libuv's
+  // thread pool, 4 threads by default, where a few nodes that time out at once
+  // would hold up the rest. The C and Java drivers use their own threads. The
+  // pool starts on first use, so this must run before anything uses it; only
+  // the driver process sets it, not a test that loads this module.
+  if (process.env.UV_THREADPOOL_SIZE === undefined) process.env.UV_THREADPOOL_SIZE = '64'
   let options
   try {
     options = parseArgs(process.argv.slice(2))
@@ -819,7 +868,11 @@ function main () {
     process.stderr.write(`ERROR: ${err.message}\n${USAGE}\n`)
     process.exit(2)
   }
-  new Driver(options).start()
+  const d = new Driver(options)
+  d.start().catch(err => {
+    d.internalError('driver', err)
+    process.exit(3)
+  })
 }
 
 if (require.main === module) {

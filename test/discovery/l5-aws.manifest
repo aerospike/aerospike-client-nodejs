@@ -1,10 +1,11 @@
 # Manifest for the l5-aws, l2-proxy and l3-kind harnesses in aerospike-client-conformance
 # (l5-aws/DRIVER.md there). Each command runs with bash on Amazon Linux 2023 from the repository root.
-# L5_SETUP installs the build tools and a pinned Node.js for the machine's architecture.
-L5_SETUP='sudo dnf install -y -q gcc-c++ make python3 git tar xz wget autoconf automake libtool openssl-devel zlib-devel libyaml-devel && case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;; esac && curl -fsSL "https://nodejs.org/dist/v22.11.0/node-v22.11.0-linux-$arch.tar.xz" | sudo tar -xJ -C /usr/local --strip-components=1'
+# L5_SETUP installs the build tools and a pinned Node.js for the machine's architecture,
+# checked against the SHA256 from nodejs.org's SHASUMS256.txt before it is unpacked.
+L5_SETUP='sudo dnf install -y -q gcc-c++ make python3 git tar xz wget autoconf automake libtool openssl-devel zlib-devel libyaml-devel && case "$(uname -m)" in x86_64) arch=x64 sum=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8 ;; aarch64) arch=arm64 sum=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09 ;; *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;; esac && node_tar="$(mktemp)" && curl -fsSL -o "$node_tar" "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-$arch.tar.xz" && echo "$sum  $node_tar" | sha256sum -c - && sudo tar -xJf "$node_tar" -C /usr/local --strip-components=1 && rm -f "$node_tar"'
 # A local run.sh export has no .git but already holds the submodule contents.
 # The build ends with the driver's own tests that need no server, as the C client's does.
-L5_BUILD='if [ ! -f aerospike-client-c/Makefile ]; then git config --global --add safe.directory "$PWD" && git submodule update --init --recursive; fi && npm ci --ignore-scripts && ./scripts/build-c-client.sh && npm run build && GLOBAL_CLIENT=false npx mocha --no-config --require choma --require mocha-clean --node-option import=tsx test/discovery/l5_driver.ts -g "#noserver"'
+L5_BUILD='if [ ! -f aerospike-client-c/Makefile ]; then git config --global --add safe.directory "$PWD" && git submodule update --init --recursive; fi && npm ci --ignore-scripts && ./scripts/build-c-client.sh && npm run build && GLOBAL_CLIENT=false npm run test-ci-single -- test/discovery/l5_driver.ts -g "#noserver"'
 # The harness appends its flags. Client messages up to debug level (node add,
 # remove and address changes, peer and partition-map updates) reach the row log
 # as DRIVER-STDERR client-log lines, as with the C client's manifest.

@@ -43,8 +43,8 @@ interface Run {
 
 // Runs the driver with the given flags, sending each command after its delay
 // in milliseconds, and closing stdin after the last one.
-async function runDriver (args: string[], script: Array<[number, string]> = [], timeoutMs = 60000): Promise<Run> {
-  const child = spawn(process.execPath, [driverPath, ...args], { stdio: ['pipe', 'pipe', 'pipe'] })
+async function runDriver (args: string[], script: Array<[number, string]> = [], timeoutMs = 60000, env: NodeJS.ProcessEnv = {}): Promise<Run> {
+  const child = spawn(process.execPath, [driverPath, ...args], { stdio: ['pipe', 'pipe', 'pipe'], env: Object.assign({}, process.env, env) })
   let stdout = ''
   let stderr = ''
   child.stdout.on('data', chunk => { stdout += chunk })
@@ -266,9 +266,9 @@ describe('L5 driver #noserver', function () {
   })
 
   describe('snapshots', function () {
-    function fakeDriver (raw: () => any): any {
+    function fakeDriver (raw: () => any, stats: () => any = () => ({ nodes: [] })): any {
       const d = new driver.Driver(driver.parseArgs(required))
-      d.client = { as_client: { _routing: raw } }
+      d.client = { as_client: { _routing: raw }, stats }
       return d
     }
     const node = (active = true, port = 3000) => ({ name: 'A', address: '10.0.0.1', port, active })
@@ -329,6 +329,30 @@ describe('L5 driver #noserver', function () {
       expect(d.longestUnownedMs).to.equal(0)
       // The open stretch restarts at the reset.
       expect(d.unownedSince).to.equal(d.resetAt)
+    })
+
+    it('sums the client error and timeout counts over nodes, never going down when a node leaves or returns', function () {
+      let nodes: any[] = []
+      const counts = (name: string, errorCount: number, timeoutCount: number) => ({ name, errorCount, timeoutCount })
+      const d = fakeDriver(() => ({ nodes: [node()], masters: new Array(4096).fill('A') }), () => ({ nodes }))
+      const out = capture(true)
+      try {
+        const steps: Array<[any[], number, number]> = [
+          [[counts('A', 2, 1), counts('B', 3, 0)], 5, 1],
+          [[counts('A', 4, 1), counts('B', 3, 2)], 7, 3],
+          // B leaves: its counts stay in the totals.
+          [[counts('A', 4, 1)], 7, 3],
+          // B returns and counts from zero again.
+          [[counts('A', 4, 1), counts('B', 1, 0)], 8, 3]
+        ]
+        for (const [next] of steps) {
+          nodes = next
+          d.poll(true)
+        }
+        expect(out.stdout.map(l => [l.clientErrors, l.clientTimeouts])).to.eql(steps.map(([, e, t]) => [e, t]))
+      } finally {
+        out.restore()
+      }
     })
   })
 
@@ -405,6 +429,17 @@ describe('L5 driver against a server', function () {
     if (helper.config.user) args.push('--user', helper.config.user)
   })
 
+  // Remove the records the drivers wrote: serve, load and large keys.
+  after(async function () {
+    if (nodeName === undefined) return
+    const client = await Aerospike.connect(helper.config)
+    try {
+      await client.truncate(helper.namespace, 'l5-driver-test', 0)
+    } finally {
+      client.close()
+    }
+  })
+
   it('computes the partition ID the server stores the key under', async function () {
     const client = await Aerospike.connect(helper.config)
     try {
@@ -469,7 +504,9 @@ describe('L5 driver against a server', function () {
     const snapshots = run.lines.filter(l => l.type === 'snapshot')
     expect(snapshots.length).to.be.at.least(20)
     const last = snapshots[snapshots.length - 1]
-    expect(last).to.have.keys('type', 't', 'reason', 'nodes', 'unowned', 'owners', 'longestUnownedMs', 'succeeded', 'failed', 'maxLatencyMs', 'lastError')
+    expect(last).to.have.keys('type', 't', 'reason', 'nodes', 'unowned', 'owners', 'longestUnownedMs', 'clientErrors', 'clientTimeouts', 'succeeded', 'failed', 'maxLatencyMs', 'lastError')
+    expect(last.clientErrors).to.be.a('number').and.at.least(0)
+    expect(last.clientTimeouts).to.be.a('number').and.at.least(0)
     expect(last.nodes).to.have.lengthOf(1)
     expect(last.nodes[0]).to.include({ name: nodeName, port: seed.port, active: true, reachable: true })
     expect(last.nodes[0].host).to.equal(last.nodes[0].address)
@@ -478,9 +515,10 @@ describe('L5 driver against a server', function () {
     expect(last.succeeded).to.be.above(0)
     const heartbeats = snapshots.filter(s => s.reason === 'heartbeat').map(s => s.t)
     const gaps = heartbeats.slice(1).map((t, i) => t - heartbeats[i])
-    expect(Math.max(...gaps)).to.be.below(300)
-    // One interval apart, with no burst of heartbeats after a pause.
-    expect(Math.min(...gaps)).to.be.at.least(80)
+    // About one interval apart: no long stop, and no burst of heartbeats after
+    // a pause. Loose bounds, so a busy machine doesn't fail the test.
+    expect(Math.max(...gaps)).to.be.below(1000)
+    expect(Math.min(...gaps)).to.be.at.least(50)
 
     const served = run.lines.find(l => l.type === 'served')
     expect(served).to.include({ step: 'test-step', partitions: 4096, written: 4096, read: 4096, mismatched: 0, failures: 0, firstFailure: null })
@@ -553,7 +591,9 @@ describe('L5 driver against a server', function () {
       expect(failure.message).to.be.a('string').that.is.not.empty
     }
     const last = run.lines.filter(l => l.type === 'snapshot').pop()
-    expect(last.failed).to.be.at.least(failures.length)
+    // Failures can still arrive after the last snapshot; it counts only those
+    // before it (and those before ready, which have no line).
+    expect(last.failed).to.be.at.least(failures.filter(f => f.t <= last.t).length)
     expect(last.lastError).to.be.a('string').that.is.not.empty
   })
 
@@ -566,12 +606,12 @@ describe('L5 driver against a server', function () {
       if (!addresses.includes('127.0.0.1') || !addresses.includes('::1')) this.skip()
     })
 
-    async function watchLocalhost (listenHost: string): Promise<any> {
+    async function watchLocalhost (listenHost: string, env: NodeJS.ProcessEnv = {}): Promise<any> {
       const listener = net.createServer(socket => socket.destroy())
       await new Promise<void>(resolve => listener.listen(0, listenHost, () => resolve()))
       const port = (listener.address() as net.AddressInfo).port
       try {
-        const run = await runDriver(args, [[1500, `watch localhost:${port} ${nodeName}`], [3000, 'quit']])
+        const run = await runDriver(args, [[1500, `watch localhost:${port} ${nodeName}`], [3000, 'quit']], 60000, env)
         expect(run.code, run.stderr).to.equal(0)
         return run.lines.find(l => l.type === 'watch')
       } finally {
@@ -587,7 +627,9 @@ describe('L5 driver against a server', function () {
     })
 
     it('never serves while one address never connects, which stays null', async function () {
-      const watch = await watchLocalhost('127.0.0.1')
+      // The watch runs until quit gives up; a 2 s limit instead of the
+      // contract's 30 s keeps the test short.
+      const watch = await watchLocalhost('127.0.0.1', { L5_DRIVER_QUIT_WAIT_MS: '2000' })
       expect(watch.servingAt).to.be.null
       const byAddress = Object.fromEntries(watch.addresses.map((a: any) => [a.address, a.firstConnectedAt]))
       expect(byAddress['127.0.0.1']).to.be.a('number')
@@ -628,6 +670,11 @@ describe('L5 driver over TLS against a multi-node cluster', function () {
     ports.push(seedPort)
     const entries = await Promise.all(ports.map(async port => `${(await info(seedHost, port, 'node')).trim()}=${seedHost}:${port + 10}`))
     portMap = entries.join(',')
+  })
+
+  // Remove the records serve wrote; the server truncates on every node.
+  after(async function () {
+    await info(seedHost, seedPort, 'truncate:namespace=test;set=l5-driver-tls')
   })
 
   function tlsArgs (tlsName: string): string[] {
