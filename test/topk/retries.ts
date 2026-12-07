@@ -21,15 +21,17 @@
 import { expect } from 'chai';
 import * as Aerospike from '../../lib/aerospike.js';
 import * as helper from '../test_helper.ts';
-import { loadSet, removeLoadedSets, errorFrom, skipUnlessTopKQueriesRun } from './helpers.ts';
+import { loadSet, removeLoadedSets, errorFrom } from './helpers.ts';
 
 const { INTEGER } = Aerospike.binDataType
 const { DESC } = Aerospike.order
 const { status, exp } = Aerospike
 
 // A node sends nothing until it has read the whole set, so a socket timeout of
-// 1 ms ends before that. Two retries are allowed, so a retried query makes 3 attempts.
-const POLICY = { socketTimeout: 1, totalTimeout: 5000, maxRetries: 2 }
+// 1 ms ends before that. An attempt with no free pooled connection opens one first,
+// and connectTimeout keeps the socket timeout from ending it before the query is sent.
+// Two retries are allowed, so a retried query makes 3 attempts.
+const POLICY = { socketTimeout: 1, connectTimeout: 1000, totalTimeout: 5000, maxRetries: 2 }
 
 // Every attempt runs one long query job on each node, and a node counts each job
 // in exactly one of these statistics when it ends, however it ended.
@@ -63,16 +65,9 @@ async function jobsEndedSince (jobsBefore: number): Promise<number> {
   return jobs
 }
 
-// An attempt runs at most one job on each node: none on a node whose request
-// timed out before it was sent, which a 1 ms socket timeout can do.
-async function expectOneAttempt (jobsBefore: number) {
+async function expectAttempts (jobsBefore: number, attempts: number) {
   const nodes = helper.client.getNodes().length
-  expect(await jobsEndedSince(jobsBefore), `jobs ended on ${nodes} node(s)`).to.be.within(1, nodes)
-}
-
-async function expectRetries (jobsBefore: number, attempts: number) {
-  const nodes = helper.client.getNodes().length
-  expect(await jobsEndedSince(jobsBefore), `jobs ended on ${nodes} node(s)`).to.be.within(nodes + 1, attempts * nodes)
+  expect(await jobsEndedSince(jobsBefore), `jobs ended on ${nodes} node(s)`).to.equal(attempts * nodes)
 }
 
 function topKQuery (set: string) {
@@ -95,7 +90,6 @@ async function setMaxRunTime (ms: number | string): Promise<string> {
 describe('Top-K retries', function () {
   this.timeout(60000)
   helper.skipUnlessVersion('>= 8.2.1', this)
-  skipUnlessTopKQueriesRun(this)
 
   let set: string
   before(async function () {
@@ -107,7 +101,7 @@ describe('Top-K retries', function () {
     const jobsBefore = await endedJobs()
     const error = await errorFrom(() => topKQuery(set).results(POLICY as any))
     expect(error?.code, error?.message).to.equal(status.ERR_TIMEOUT)
-    await expectOneAttempt(jobsBefore)
+    await expectAttempts(jobsBefore, 1)
   })
 
   it('still retries a query that is not Top-K when it passes its socket timeout', async function () {
@@ -116,7 +110,7 @@ describe('Top-K retries', function () {
     const jobsBefore = await endedJobs()
     const error = await errorFrom(() => helper.client.query(helper.namespace, set).results({ ...POLICY, filterExpression } as any))
     expect(error?.code, error?.message).to.equal(status.ERR_TIMEOUT)
-    await expectRetries(jobsBefore, POLICY.maxRetries + 1)
+    await expectAttempts(jobsBefore, POLICY.maxRetries + 1)
   })
 
   it('does not retry a Top-K query the server stops at query-max-run-time-ms', async function () {
@@ -125,7 +119,7 @@ describe('Top-K retries', function () {
       const jobsBefore = await endedJobs()
       const error = await errorFrom(() => topKQuery(set).results({ socketTimeout: 0, totalTimeout: 30000, maxRetries: 2 } as any))
       expect(error?.code, error?.message).to.equal(status.ERR_QUERY_TIMEOUT)
-      await expectOneAttempt(jobsBefore)
+      await expectAttempts(jobsBefore, 1)
     } finally {
       await setMaxRunTime(previous)
     }
