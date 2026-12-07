@@ -25,8 +25,6 @@ on:
   pull_request:
     branches:
       - dev
-      - stage
-      - master
     types:
       - opened
       - reopened
@@ -95,21 +93,21 @@ jobs:
           echo "layers=${layers}" >> "${GITHUB_OUTPUT}"
 
       - name: Report skipped layers
-        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@ad070c54237112d8cbab2df0b40144a2df43e5fc # main
+        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
         with:
           layers: ${{ steps.gate.outputs.layers }}
 
   # Every profile on Aerospike Community.
   l2-proxy:
     name: L2 proxy
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@ad070c54237112d8cbab2df0b40144a2df43e5fc # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
       manifest: test/discovery/l5-aws.manifest
       profile: all
       edition: ce
-      conformance-ref: ad070c54237112d8cbab2df0b40144a2df43e5fc
+      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
 
   # Enterprise with server TLS: the default profile, and cn-only, whose
   # certificate carries the TLS name only as its common name.
@@ -117,20 +115,19 @@ jobs:
     name: L2 proxy (ee)
     needs: gate
     if: needs.gate.outputs.enterprise == 'true'
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@ad070c54237112d8cbab2df0b40144a2df43e5fc # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
       manifest: test/discovery/l5-aws.manifest
       profile: default,cn-only
       edition: ee
-      conformance-ref: ad070c54237112d8cbab2df0b40144a2df43e5fc
+      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
     secrets:
       FEATURES_CONF: ${{ secrets.FEATURES_CONF }}
 
-  # The development server build advertises access addresses verbatim (the
-  # same image as the Java client's job). Move to a release tag once one
-  # carries the fix.
+  # The 8.2.1 RC5 build advertises access addresses verbatim. Move to the
+  # 8.2.1 release tag once it is out.
   l2-proxy-verbatim:
     name: L2 proxy (verbatim access address)
     needs: gate
@@ -148,18 +145,18 @@ jobs:
           - profile: unresolved-access
             unresolved-hostname: false
             verbatim-access-address: true
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@ad070c54237112d8cbab2df0b40144a2df43e5fc # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
       manifest: test/discovery/l5-aws.manifest
       profile: ${{ matrix.profile }}
       edition: ce
-      server-image: aerospike.jfrog.io/database-docker-dev-local/aerospike-server:8.2.1.0-35_20261103T045846Z
+      server-image: aerospike.jfrog.io/database-docker-dev-local/aerospike-server:8.2.1.0-80_20261205T044123Z
       registry: aerospike.jfrog.io
       unresolved-hostname: ${{ matrix.unresolved-hostname }}
       verbatim-access-address: ${{ matrix.verbatim-access-address }}
-      conformance-ref: ad070c54237112d8cbab2df0b40144a2df43e5fc
+      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
     secrets:
       JFROG_OIDC_PROVIDER: ${{ vars.OIDC_PROVIDER_NAME }}
       JFROG_OIDC_AUDIENCE: ${{ vars.OIDC_AUDIENCE }}
