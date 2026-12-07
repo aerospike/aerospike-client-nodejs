@@ -66,7 +66,7 @@ parentPort.on('message', message => {
 })
 `
 
-export async function startEc2Server (addresses: string[]): Promise<Ec2Server> {
+export async function startMockEC2Server (addresses: string[]): Promise<Ec2Server> {
   const worker = new Worker(SERVER, { eval: true, workerData: { addresses } })
   const { port } = await new Promise<any>(resolve => worker.once('message', resolve))
   return {

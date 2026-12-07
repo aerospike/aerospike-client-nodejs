@@ -255,7 +255,7 @@ describe('address translation against a multi-node cluster', function () {
   // usable node is left. In the C client that is connect with only the seed
   // joined, a peer that could not be reached, and a miss or collision as the
   // first topology error; otherwise the node is skipped with a warning.
-  it('fails connect with ERR_TRANSLATION_MISS when a strict miss leaves only the seed', async function () {
+  it('fails connect with ERR_TRANSLATION_MISS when strict misses on peers missing from the port map leave only the seed', async function () {
     const [dead, ...unmapped] = nodes.filter(node => node.port !== seedPort)
     expect(unmapped).to.not.be.empty
     // The seed is mapped, so it is used. One peer is mapped to a port nothing

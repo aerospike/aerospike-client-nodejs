@@ -8076,7 +8076,11 @@ export class Config {
      */
     public log?: Log;
     /**
-     * Node login timeout in milliseconds.
+     * Node login timeout in milliseconds. A new peer's login also ends within {@link Config#tenderInterval}, so a
+     * peer whose login takes longer, such as a slow LDAP login, can't join, and
+     * connect fails when that leaves only the seed node. Raise
+     * <code>tenderInterval</code> for such a cluster. Seeds keep the full
+     * <code>loginTimeoutMs</code>.
      *
      * @type {number}
      * @default 5000
@@ -8302,10 +8306,7 @@ export class Config {
 
     /**
      * Polling interval in milliseconds for cluster tender. There is no
-     * minimum; a shorter interval finds cluster changes sooner. With a
-     * {@link Config#discovery} provider, <code>refreshIntervalMs</code> must be
-     * at least this interval, and in tend mode <code>tendRefreshDeadlineMs</code>
-     * at most half of it.
+     * minimum; a shorter interval finds cluster changes sooner.
      *
      * @default 1000
      */
@@ -10713,7 +10714,11 @@ export interface ConfigOptions {
      */
     log?: Log;
     /**
-     * Node login timeout in milliseconds.
+     * Node login timeout in milliseconds. A new peer's login also ends within {@link Config#tenderInterval}, so a
+     * peer whose login takes longer, such as a slow LDAP login, can't join, and
+     * connect fails when that leaves only the seed node. Raise
+     * <code>tenderInterval</code> for such a cluster. Seeds keep the full
+     * <code>loginTimeoutMs</code>.
      *
      * @type {number}
      * @default 5000
@@ -10939,10 +10944,7 @@ export interface ConfigOptions {
 
     /**
      * Polling interval in milliseconds for cluster tender. There is no
-     * minimum; a shorter interval finds cluster changes sooner. With a
-     * {@link Config#discovery} provider, <code>refreshIntervalMs</code> must be
-     * at least this interval, and in tend mode <code>tendRefreshDeadlineMs</code>
-     * at most half of it.
+     * minimum; a shorter interval finds cluster changes sooner.
      *
      * @default 1000
      */

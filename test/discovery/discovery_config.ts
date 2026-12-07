@@ -30,7 +30,7 @@ import * as Aerospike from '../../lib/aerospike.js'
 import * as helper from '../test_helper.ts'
 import { connectError } from './helpers.ts'
 import { startDnsServer, DnsServer } from './dns_server.ts'
-import { startEc2Server } from './ec2_server.ts'
+import { startMockEC2Server } from './ec2_server.ts'
 
 const Config = Aerospike.Config
 const native = require('../../lib/native.js')
@@ -258,9 +258,7 @@ describe('discovery and translation config #noserver', function () {
       ['an endpoint with credentials, not repeated in the message', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], endpoint: 'https://user:pw@ec2.example.com' } } }, /^Invalid AWS EC2 seed provider endpoint: expected/],
       ['an access key with other characters', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], accessKeyId: 'AKID-1', secretAccessKey: 'secret' } } }, /access_key_id: expected letters and digits/],
       ['a secret with a space', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], accessKeyId: 'AKID', secretAccessKey: 'se cret' } } }, /^Invalid AWS EC2 seed provider secret_access_key: invalid character$/],
-      ['a session token with a space', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], accessKeyId: 'AKID', secretAccessKey: 'secret', sessionToken: 'to ken' } } }, /session_token: invalid character/],
-      ['a CA file that does not exist', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], caFile: '/no/such/ca.pem' } } }, /caFile '\/no\/such\/ca.pem' is not a readable file/],
-      ['a CA path that is not a directory', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], caPath: __filename } } }, /caPath '.*' is not a directory/]
+      ['a session token with a space', { discovery: { provider: 'aws-tags', aws: { region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }], accessKeyId: 'AKID', secretAccessKey: 'secret', sessionToken: 'to ken' } } }, /session_token: invalid character/]
     ]
 
     invalid.forEach(([name, options, message]) => {
@@ -276,6 +274,29 @@ describe('discovery and translation config #noserver', function () {
           expect(error.code).to.equal(Aerospike.status.ERR_CLIENT)
           expect(error.message).to.match(message)
         }
+      })
+    })
+
+    // Only the C client checks the CA settings: it loads them when the client
+    // is created.
+    const cInvalid: Array<[string, any, RegExp]> = [
+      ['a CA file that does not exist', { caFile: '/no/such/ca.pem' }, /Invalid discovery\.aws: AWS EC2 seed provider: failed to load ca_file \/no\/such\/ca\.pem/],
+      ['a CA path that is not a directory', { caPath: __filename }, /Invalid discovery\.aws: AWS EC2 seed provider: failed to load ca_path .*: not a directory/]
+    ]
+
+    cInvalid.forEach(([name, ca, message]) => {
+      it(`rejects ${name} when the client is created`, function () {
+        const options: any = { discovery: { provider: 'aws-tags', aws: Object.assign({ region: 'us-east-1', filters: [{ name: 'tag:a', values: ['b'] }] }, ca) } }
+        expect(() => new Config(options)).to.not.throw()
+        let error: any
+        try {
+          Aerospike.client(options)
+        } catch (err) {
+          error = err
+        }
+        expect(error).to.be.instanceof(Aerospike.AerospikeError)
+        expect(error.code).to.equal(Aerospike.status.ERR_CLIENT)
+        expect(error.message).to.match(message)
       })
     })
 
@@ -550,7 +571,7 @@ describe('discovery seed refresh and limits', function () {
     })
   }
 
-  async function queriesWhile (client: Cli, ms: number): Promise<number> {
+  async function dnsQueryCountWhile (client: Cli, ms: number): Promise<number> {
     const before = await dns.queries()
     await new Promise(resolve => setTimeout(resolve, ms))
     expect(client.isConnected()).to.be.true
@@ -597,7 +618,7 @@ describe('discovery seed refresh and limits', function () {
   it('refreshes periodically in thread mode, and stops after close', async function () {
     const client: Cli = await Aerospike.connect(config(['seeds.test'], { refreshIntervalMs: 300 }))
     try {
-      expect(await queriesWhile(client, 1500)).to.be.at.least(3)
+      expect(await dnsQueryCountWhile(client, 1500)).to.be.at.least(3)
     } finally {
       client.close()
     }
@@ -612,7 +633,7 @@ describe('discovery seed refresh and limits', function () {
   it('refreshes periodically in tend mode', async function () {
     const client: Cli = await Aerospike.connect(config(['seeds.test'], { executionMode: 'tend', refreshIntervalMs: 500 }))
     try {
-      expect(await queriesWhile(client, 2000)).to.be.at.least(2)
+      expect(await dnsQueryCountWhile(client, 2000)).to.be.at.least(2)
     } finally {
       client.close()
     }
@@ -665,7 +686,7 @@ describe('discovery with the aws-tags provider', function () {
   }
 
   it('connects through the instances EC2 lists, with the filters it was given', async function () {
-    const ec2 = await startEc2Server([seed.addr])
+    const ec2 = await startMockEC2Server([seed.addr])
     try {
       const client: Cli = await Aerospike.connect(awsConfig(ec2.endpoint))
       try {
@@ -689,7 +710,7 @@ describe('discovery with the aws-tags provider', function () {
   })
 
   it('fails with ERR_SEED_DISCOVERY_FAILED when EC2 lists no instance and there are no hosts', async function () {
-    const ec2 = await startEc2Server([])
+    const ec2 = await startMockEC2Server([])
     try {
       const error = await connectError(awsConfig(ec2.endpoint))
       expect(error.code).to.equal(Aerospike.status.ERR_SEED_DISCOVERY_FAILED)
@@ -700,7 +721,7 @@ describe('discovery with the aws-tags provider', function () {
   })
 
   it('connects through the configured hosts when EC2 lists no instance', async function () {
-    const ec2 = await startEc2Server([])
+    const ec2 = await startMockEC2Server([])
     try {
       const client: Cli = await Aerospike.connect(Object.assign(awsConfig(ec2.endpoint), { hosts: [seed] }))
       try {

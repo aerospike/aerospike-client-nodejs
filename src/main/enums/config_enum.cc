@@ -19,6 +19,7 @@
 
 extern "C" {
 #include <aerospike/as_config.h>
+#include <aerospike/as_discovery.h>
 #include <aerospike/as_log.h>
 }
 
@@ -50,5 +51,23 @@ Local<Object> auth_mode_enum_values()
 	set(obj, "EXTERNAL", AS_AUTH_EXTERNAL);
 	set(obj, "EXTERNAL_INSECURE", AS_AUTH_EXTERNAL_INSECURE);
 	set(obj, "AUTH_PKI", AS_AUTH_PKI);
+	return scope.Escape(obj);
+}
+
+// The C client's discovery defaults, so the JavaScript checks that name them
+// can't drift from the values the C client uses.
+Local<Object> discovery_defaults()
+{
+	Nan::EscapableHandleScope scope;
+	Local<Object> obj = Nan::New<Object>();
+	as_config config;
+	as_config_init(&config);
+	set(obj, "TEND_INTERVAL_MS", config.tender_interval);
+	set(obj, "REFRESH_INTERVAL_MS", config.discovery.refresh_interval_ms);
+	set(obj, "REFRESH_TIMEOUT_MS", config.discovery.refresh_timeout_ms);
+	set(obj, "TEND_REFRESH_DEADLINE_MS", config.discovery.tend_refresh_deadline_ms);
+	set(obj, "DNS_THREAD_TIMEOUT_MS", AS_DNS_DEFAULT_THREAD_TIMEOUT_MS);
+	set(obj, "DNS_TEND_TIMEOUT_MS", AS_DNS_DEFAULT_TEND_TIMEOUT_MS);
+	set(obj, "AWS_TIMEOUT_MS", AS_AWS_DEFAULT_TIMEOUT_MS);
 	return scope.Escape(obj);
 }
