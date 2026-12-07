@@ -981,75 +981,6 @@ describe('translation on a single node', function () {
   })
 })
 
-describe('ipMap ownership with a config file (CY-15)', function () {
-  this.timeout(60000)
-
-  const hosts: any = helper.config.hosts
-  const seed: any = Array.isArray(hosts) ? hosts[0] : null
-
-  before(function () {
-    if (!seed || !net.isIP(seed.addr)) this.skip()
-  })
-
-  // When the config file sets ip_map, as_config.ip_map points at the C client's
-  // own copy, which it frees; the client frees only the array it built from
-  // Config#ipMap. Each case connects, writes, closes and runs again, in a new
-  // process (under Guard Malloc on macOS, so a double free or a use after free
-  // crashes it). The seed 10.255.0.1 is routable only through the file's map.
-  it('frees each ip_map once, whether the file, the code or both set it', function () {
-    const file = (body: string[]): string => {
-      const name = path.join(os.tmpdir(), `cy15-${process.pid}-${Math.random().toString(36).slice(2)}.yml`)
-      fs.writeFileSync(name, ['version: 1.2.0', 'static:', '  client:', ...body, ''].join('\n'))
-      return name
-    }
-    const files = {
-      ipMap: file(['    ip_map:', `      "10.255.0.1": "${seed.addr}"`]),
-      staticMap: file(['    translation:', '      static_map:', `        "10.255.0.1": "${seed.addr}"`])
-    }
-    const script = `
-      const Aerospike = require(${JSON.stringify(path.resolve(__dirname, '../../lib/aerospike.js'))})
-      const files = ${JSON.stringify(files)}
-      const real = ${JSON.stringify({ addr: seed.addr, port: seed.port })}
-      const viaFile = { addr: '10.255.0.1', port: real.port }
-      const codeMap = { '10.255.0.2': real.addr }
-      const cases = [
-        ['file and code', { hosts: [viaFile], ipMap: codeMap, configProvider: { path: files.ipMap } }, true],
-        ['file only', { hosts: [viaFile], configProvider: { path: files.ipMap } }, true],
-        ['code only', { hosts: [real], ipMap: codeMap }, true],
-        ['file static_map and code', { hosts: [viaFile], ipMap: codeMap, configProvider: { path: files.staticMap } }, true],
-        ['file and code, never connected', { hosts: [viaFile], ipMap: codeMap, configProvider: { path: files.ipMap } }, false]
-      ]
-      ;(async () => {
-        for (const [name, config, connect] of cases) {
-          for (let i = 0; i < 3; i++) {
-            const client = new Aerospike.Client(Object.assign({ log: { level: Aerospike.log.OFF }, connTimeoutMs: 2000 }, config))
-            if (connect) {
-              await client.connect()
-              const key = new Aerospike.Key('test', 'demo', 'cy15')
-              await client.put(key, { v: i })
-              await client.remove(key)
-            }
-            client.close()
-            await new Promise(resolve => setTimeout(resolve, 300))
-          }
-          console.log('ok ' + name)
-        }
-      })().catch(err => { console.log('failed ' + err.message); process.exit(2) })
-    `
-    const env = Object.assign({}, process.env)
-    if (process.platform === 'darwin') Object.assign(env, { DYLD_INSERT_LIBRARIES: '/usr/lib/libgmalloc.dylib', MALLOC_PROTECT_BEFORE: '1' })
-    try {
-      const result = spawnSync(process.execPath, ['-e', script], { timeout: 50000, encoding: 'utf8', env })
-      expect(result.status, `${result.stdout}${result.stderr}`).to.equal(0)
-      expect(result.stdout.trim().split('\n')).to.eql([
-        'ok file and code', 'ok file only', 'ok code only', 'ok file static_map and code', 'ok file and code, never connected'
-      ])
-    } finally {
-      for (const name of Object.values(files)) fs.unlinkSync(name)
-    }
-  })
-})
-
 // C test plan CY rows, through Node: the discovery keys of the YAML config file.
 // Node cannot read the C client's settings, so each case checks behaviour: a
 // client with no hosts in code connects only if the file's dns discovery applied.
@@ -1146,17 +1077,6 @@ describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-
     expect(error).to.be.null
   })
 
-  it('takes the dns record_type in any case (CY-16)', async function () {
-    // An invalid value rejects the whole file (CY-04), so connecting shows the
-    // file was applied with each spelling.
-    for (const value of ['A', 'a']) {
-      const lines = dnsBlock().map(line => line === '        names: [seeds.cfg.test]' ? `${line}\n        record_type: "${value}"` : line)
-      const { error, log } = await tryFile(yamlFile(lines))
-      expect(error, `record_type "${value}"`).to.be.null
-      expect(log).to.not.match(/Failed to parse/)
-    }
-  })
-
   it('changes nothing with a version-only file (CY-08)', async function () {
     const file = yamlFile(['version: 1.2.0'])
     const client: Cli = await Aerospike.connect(Object.assign({}, helper.config, { log: { level: Aerospike.log.OFF }, configProvider: { path: file } }))
@@ -1183,6 +1103,86 @@ describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-
       const env = Object.assign({}, process.env, { AEROSPIKE_CLIENT_CONFIG_URL: url })
       const result = spawnSync(process.execPath, ['-e', script], { timeout: 20000, encoding: 'utf8', env })
       expect(result.stdout.trim(), `${url}: ${result.stderr}`).to.equal('connected')
+    }
+  })
+
+  it('takes the dns record_type in any case (CY-16)', async function () {
+    // An invalid value rejects the whole file (CY-04), so connecting shows the
+    // file was applied with each spelling.
+    for (const value of ['A', 'a']) {
+      const lines = dnsBlock().map(line => line === '        names: [seeds.cfg.test]' ? `${line}\n        record_type: "${value}"` : line)
+      const { error, log } = await tryFile(yamlFile(lines))
+      expect(error, `record_type "${value}"`).to.be.null
+      expect(log).to.not.match(/Failed to parse/)
+    }
+  })
+})
+
+describe('ipMap ownership with a config file (CY-15)', function () {
+  this.timeout(60000)
+
+  const hosts: any = helper.config.hosts
+  const seed: any = Array.isArray(hosts) ? hosts[0] : null
+
+  before(function () {
+    if (!seed || !net.isIP(seed.addr)) this.skip()
+  })
+
+  // When the config file sets ip_map, as_config.ip_map points at the C client's
+  // own copy, which it frees; the client frees only the array it built from
+  // Config#ipMap. Each case connects, writes, closes and runs again, in a new
+  // process (under Guard Malloc on macOS, so a double free or a use after free
+  // crashes it). The seed 10.255.0.1 is routable only through the file's map.
+  it('frees each ip_map once, whether the file, the code or both set it', function () {
+    const file = (body: string[]): string => {
+      const name = path.join(os.tmpdir(), `cy15-${process.pid}-${Math.random().toString(36).slice(2)}.yml`)
+      fs.writeFileSync(name, ['version: 1.2.0', 'static:', '  client:', ...body, ''].join('\n'))
+      return name
+    }
+    const files = {
+      ipMap: file(['    ip_map:', `      "10.255.0.1": "${seed.addr}"`]),
+      staticMap: file(['    translation:', '      static_map:', `        "10.255.0.1": "${seed.addr}"`])
+    }
+    const script = `
+      const Aerospike = require(${JSON.stringify(path.resolve(__dirname, '../../lib/aerospike.js'))})
+      const files = ${JSON.stringify(files)}
+      const real = ${JSON.stringify({ addr: seed.addr, port: seed.port })}
+      const viaFile = { addr: '10.255.0.1', port: real.port }
+      const codeMap = { '10.255.0.2': real.addr }
+      const cases = [
+        ['file and code', { hosts: [viaFile], ipMap: codeMap, configProvider: { path: files.ipMap } }, true],
+        ['file only', { hosts: [viaFile], configProvider: { path: files.ipMap } }, true],
+        ['code only', { hosts: [real], ipMap: codeMap }, true],
+        ['file static_map and code', { hosts: [viaFile], ipMap: codeMap, configProvider: { path: files.staticMap } }, true],
+        ['file and code, never connected', { hosts: [viaFile], ipMap: codeMap, configProvider: { path: files.ipMap } }, false]
+      ]
+      ;(async () => {
+        for (const [name, config, connect] of cases) {
+          for (let i = 0; i < 3; i++) {
+            const client = new Aerospike.Client(Object.assign({ log: { level: Aerospike.log.OFF }, connTimeoutMs: 2000 }, config))
+            if (connect) {
+              await client.connect()
+              const key = new Aerospike.Key('test', 'demo', 'cy15')
+              await client.put(key, { v: i })
+              await client.remove(key)
+            }
+            client.close()
+            await new Promise(resolve => setTimeout(resolve, 300))
+          }
+          console.log('ok ' + name)
+        }
+      })().catch(err => { console.log('failed ' + err.message); process.exit(2) })
+    `
+    const env = Object.assign({}, process.env)
+    if (process.platform === 'darwin') Object.assign(env, { DYLD_INSERT_LIBRARIES: '/usr/lib/libgmalloc.dylib', MALLOC_PROTECT_BEFORE: '1' })
+    try {
+      const result = spawnSync(process.execPath, ['-e', script], { timeout: 50000, encoding: 'utf8', env })
+      expect(result.status, `${result.stdout}${result.stderr}`).to.equal(0)
+      expect(result.stdout.trim().split('\n')).to.eql([
+        'ok file and code', 'ok file only', 'ok code only', 'ok file static_map and code', 'ok file and code, never connected'
+      ])
+    } finally {
+      for (const name of Object.values(files)) fs.unlinkSync(name)
     }
   })
 })

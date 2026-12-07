@@ -125,7 +125,9 @@ class JsBridge {
 		JsBridge *bridge;
 		uint64_t id;
 		bool called;
-		Nan::Persistent<v8::Function> function;
+		// A plain V8 handle: Nan's weak handle copies a Persistent with
+		// memcpy, which compilers warn about.
+		v8::Global<v8::Function> function;
 	};
 
 	explicit JsBridge(Kind kind);
@@ -143,7 +145,8 @@ class JsBridge {
 	static void CloseCallback(uv_handle_t *handle);
 	static NAN_METHOD(Done);
 	static NAN_METHOD(Warn);
-	static void DoneCollected(const Nan::WeakCallbackInfo<DoneData> &info);
+	static void DoneWeak(const v8::WeakCallbackInfo<DoneData> &info);
+	static void DoneCollected(const v8::WeakCallbackInfo<DoneData> &info);
 	void KeepAlive(bool keep);
 	static void Cleanup(void *arg);
 

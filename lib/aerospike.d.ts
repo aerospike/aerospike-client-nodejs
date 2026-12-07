@@ -11289,7 +11289,7 @@ export interface SeedCandidateContext {
 }
 
 /**
- * A seed provider written in JavaScript: the tech spec's
+ * A seed provider written in JavaScript, the counterpart of the Java client's
  * <code>SeedCandidateProvider</code>, set as {@link DiscoveryConfig#provider}.
  *
  * The client calls <code>refreshSeedCandidates()</code> once at connect and,
@@ -11320,8 +11320,7 @@ export interface SeedCandidateProvider {
     /**
      * Returns the seed hosts in preference order, or a Promise of them. Each
      * host is <code>{ addr, port, tlsname }</code>, the same as
-     * {@link Config#hosts} (the spec's <code>name</code>, <code>port</code>
-     * and <code>tlsName</code>). Any invalid host (empty <code>addr</code>,
+     * {@link Config#hosts}. Any invalid host (empty <code>addr</code>,
      * <code>port</code> outside 1-65535, <code>addr</code> over 255 bytes)
      * fails the refresh, naming its index; a configured seed returned
      * unchanged is not range checked. An empty <code>tlsname</code> means
@@ -11334,7 +11333,7 @@ export interface SeedCandidateProvider {
      */
     needsPeriodicRefresh(): boolean;
     /**
-     * Accepted for the spec's interface; not called. A JavaScript provider
+     * Accepted for compatibility with other clients; not called. A JavaScript provider
      * runs only in thread mode.
      */
     supportsDeadline?(): boolean;

@@ -34,8 +34,8 @@ import * as os from 'os'
 import * as path from 'path'
 import * as Aerospike from '../../lib/aerospike.js'
 import * as helper from '../test_helper.ts'
-import { connectError } from './helpers.ts'
-import { startEc2Server } from './ec2_server.ts'
+import { connectError, waitFor } from './helpers.ts'
+import { startMockEC2Server } from './ec2_server.ts'
 
 const Config = Aerospike.Config
 const bridge = require('../../lib/discovery_bridge.js')
@@ -216,18 +216,8 @@ describe('JavaScript seed provider config #noserver', function () {
   it('closes the provider of a client that never connected, once', function () {
     let closed = 0
     const client = new Aerospike.Client({ hosts: [], log, discovery: { provider: provider(() => [], false, { close: () => { closed++ } }) } })
-    // close() of a client that never connected throws when no client of the
-    // process registered the event loop (existing behavior); the provider is
-    // released first.
-    const close = () => {
-      try {
-        client.close()
-      } catch (err: any) {
-        if (!/Event loop is not initialized/.test(err.message)) throw err
-      }
-    }
-    close()
-    close()
+    client.close()
+    client.close()
     return new Promise(resolve => setTimeout(resolve, 100)).then(() => expect(closed).to.equal(1))
   })
 
@@ -255,7 +245,7 @@ describe('JavaScript seed provider config #noserver', function () {
         const provider = { refreshSeedCandidates: () => [], needsPeriodicRefresh: () => false }
         ref = new WeakRef(provider)
         const client = new Aerospike.Client({ hosts: [], discovery: { provider } })
-        try { client.close() } catch (err) {}
+        client.close()
       })()
       setTimeout(() => {
         for (let i = 0; i < 5; i++) global.gc()
@@ -415,7 +405,7 @@ describe('JavaScript seed provider', function () {
     } catch (err) {
       // A cluster name the server doesn't have can fail connect; ctx is what matters.
     }
-    try { client.close() } catch (err) {}
+    client.close()
     expect(ctx.clusterName).to.equal('not-checked-here')
     expect(ctx.configuredSeeds).to.eql([Object.assign(seedHost(), { tlsname: 'tls-a' })])
   })
@@ -601,7 +591,7 @@ describe('JavaScript seed provider', function () {
     const iterations: number[] = []
     const p = provider((c: any) => { iterations.push(c.tendIteration); return [seedHost()] }, true)
     const client: Cli = await Aerospike.connect(config(p, { refreshIntervalMs: 300 }, { tenderInterval: 250 }))
-    await new Promise(resolve => setTimeout(resolve, 1500))
+    await waitFor(() => iterations.length >= 3, 5000)
     client.close()
     expect(iterations.length).to.be.at.least(3)
     expect(iterations[0]).to.equal(0)
@@ -821,7 +811,7 @@ describe('JavaScript seed provider', function () {
           Aerospike.connect(options).then(client => client.close())
         } else {
           const client = new Aerospike.Client(options)
-          try { client.close() } catch (err) {}
+          client.close()
         }
       `
       const result = spawnSync(process.execPath, ['-e', script], { timeout: 20000, encoding: 'utf8' })
@@ -1053,7 +1043,7 @@ describe('JavaScript AWS credentials hook', function () {
   }
 
   it('signs EC2 requests with the credentials the hook returns, and passes the time left', async function () {
-    const ec2 = await startEc2Server([seed.addr])
+    const ec2 = await startMockEC2Server([seed.addr])
     const calls: any[] = []
     try {
       const hook = async (arg: any) => {
@@ -1072,7 +1062,7 @@ describe('JavaScript AWS credentials hook', function () {
   })
 
   it('fails the refresh when the hook does not answer within timeoutMs', async function () {
-    const ec2 = await startEc2Server([seed.addr])
+    const ec2 = await startMockEC2Server([seed.addr])
     try {
       const config: any = awsConfig(ec2.endpoint, () => new Promise(() => {}))
       config.discovery.aws.timeoutMs = 300
@@ -1088,7 +1078,7 @@ describe('JavaScript AWS credentials hook', function () {
   })
 
   it('closes at once while the hook is still waiting', async function () {
-    const ec2 = await startEc2Server([seed.addr])
+    const ec2 = await startMockEC2Server([seed.addr])
     try {
       let calls = 0
       const hook = () => {
@@ -1110,7 +1100,7 @@ describe('JavaScript AWS credentials hook', function () {
   })
 
   it('never calls the hook again while a call past its timeout is still running', async function () {
-    const ec2 = await startEc2Server([seed.addr])
+    const ec2 = await startMockEC2Server([seed.addr])
     let calls = 0
     let release: () => void = () => {}
     try {
@@ -1140,7 +1130,7 @@ describe('JavaScript AWS credentials hook', function () {
   })
 
   it('reuses credentials with an expiration instead of calling the hook on every refresh', async function () {
-    const ec2 = await startEc2Server([seed.addr])
+    const ec2 = await startMockEC2Server([seed.addr])
     let calls = 0
     try {
       const hook = () => {
@@ -1150,7 +1140,11 @@ describe('JavaScript AWS credentials hook', function () {
       const config: any = Object.assign(awsConfig(ec2.endpoint, hook), { tenderInterval: 250 })
       config.discovery.refreshIntervalMs = 300
       const client: Cli = await Aerospike.connect(config)
-      await new Promise(resolve => setTimeout(resolve, 1500))
+      // Wait for three refreshes, polling the mock EC2 server's request count.
+      const deadline = Date.now() + 5000
+      while ((await ec2.requests()).length < 3 && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
       client.close()
       expect((await ec2.requests()).length).to.be.at.least(3)
       expect(calls).to.equal(1)
@@ -1160,7 +1154,7 @@ describe('JavaScript AWS credentials hook', function () {
   })
 
   it('fails the refresh without leaking the secret when the hook fails', async function () {
-    const ec2 = await startEc2Server([seed.addr])
+    const ec2 = await startMockEC2Server([seed.addr])
     try {
       const error = await connectError(awsConfig(ec2.endpoint, async () => { throw new Error('sso expired') }))
       expect(error.code).to.equal(Aerospike.status.ERR_SEED_DISCOVERY_FAILED)

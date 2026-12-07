@@ -261,9 +261,14 @@ as_status JsBridge::Refresh(as_error *err, const as_seed_candidate_context *cont
 	return AEROSPIKE_OK;
 }
 
+// Overwrites a secret before the string is reused or freed. The writes go
+// through a volatile pointer, so the compiler can't drop them as dead stores.
 static void clear_string(std::string &value)
 {
-	std::fill(value.begin(), value.end(), '\0');
+	volatile char *p = value.empty() ? nullptr : &value[0];
+	for (size_t i = 0; i < value.size(); i++) {
+		p[i] = '\0';
+	}
 	value.clear();
 }
 
@@ -528,8 +533,8 @@ void JsBridge::Dispatch(uint64_t id)
 	data->called = false;
 	// A plain function, not a FunctionTemplate: V8 never frees templates.
 	Local<Function> done = Nan::New<Function>(Done, Nan::New<External>(data));
-	data->function.Reset(done);
-	data->function.SetWeak(data, DoneCollected, Nan::WeakCallbackType::kParameter);
+	data->function.Reset(v8::Isolate::GetCurrent(), done);
+	data->function.SetWeak(data, DoneWeak, v8::WeakCallbackType::kParameter);
 
 	Local<Value> argv[2];
 	Local<Value> fn;
@@ -572,7 +577,15 @@ void JsBridge::Dispatch(uint64_t id)
 	}
 }
 
-void JsBridge::DoneCollected(const Nan::WeakCallbackInfo<DoneData> &info)
+// First pass of the weak callback: V8 only allows resetting the handle here,
+// so the rest runs in the second pass.
+void JsBridge::DoneWeak(const v8::WeakCallbackInfo<DoneData> &info)
+{
+	info.GetParameter()->function.Reset();
+	info.SetSecondPassCallback(DoneCollected);
+}
+
+void JsBridge::DoneCollected(const v8::WeakCallbackInfo<DoneData> &info)
 {
 	DoneData *data = info.GetParameter();
 	if (!data->called) {

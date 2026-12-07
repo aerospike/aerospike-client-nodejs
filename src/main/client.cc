@@ -297,6 +297,8 @@ static bool g_lua_configured = false;
 // The first connect's Lua settings, as the C client takes them, set on the
 // JavaScript thread before any connect runs (also when a connect then fails
 // before the C client would have set them).
+// TODO: remove once the C client sets its global Lua config in
+// aerospike_connect() under a lock.
 static void configure_lua(AerospikeClient *client)
 {
 	if (!g_lua_configured) {
@@ -397,9 +399,6 @@ NAN_METHOD(AerospikeClient::IsConnected)
 }
 
 /**
- * Are there any pending async commands.
- */
-/**
  * Whether the client has a JavaScript seed provider or credentials hook,
  * including a named provider the config file selected in new Client().
  */
@@ -409,6 +408,9 @@ NAN_METHOD(AerospikeClient::HasJsBridges)
 	info.GetReturnValue().Set(Nan::New(!client->js_bridges.empty()));
 }
 
+/**
+ * Are there any pending async commands.
+ */
 NAN_METHOD(AerospikeClient::HasPendingAsyncCommands)
 {
 	Nan::HandleScope scope;
