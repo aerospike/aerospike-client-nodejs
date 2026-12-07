@@ -1,6 +1,6 @@
 #!/bin/bash
 ################################################################################
-# Copyright 2013-2023 Aerospike, Inc.
+# Copyright 2013-2026 Aerospike, Inc.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -31,7 +31,7 @@ AEROSPIKE_NODEJS_RELEASE_HOME=${CWD}/lib/binding
 LIBUV_VERSION=1.45.0
 LIBUV_DIR=libuv-v${LIBUV_VERSION}
 LIBUV_TAR=${LIBUV_DIR}.tar.gz
-LIBUV_URL=http://dist.libuv.org/dist/v1.45.0/${LIBUV_TAR}
+LIBUV_URL=https://dist.libuv.org/dist/v1.45.0/${LIBUV_TAR}
 LIBUV_ABS_DIR=${CWD}/${LIBUV_DIR}
 LIBUV_BUILD=0
 build_arch=$(uname -m)
