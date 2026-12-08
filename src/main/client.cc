@@ -475,12 +475,14 @@ NAN_METHOD(AerospikeClient::Routing)
 {
 	Nan::HandleScope scope;
 	AerospikeClient *client = ObjectWrap::Unwrap<AerospikeClient>(info.This());
-	as_cluster *cluster = client->as->cluster;
 
-	if (client->closed || !cluster) {
+	// No cluster yet, or one a connect on another thread is still building:
+	// check connecting before reading the cluster pointer at all.
+	if (client->connecting || client->closed || !client->as->cluster) {
 		info.GetReturnValue().Set(Nan::Null());
 		return;
 	}
+	as_cluster *cluster = client->as->cluster;
 
 	Local<Object> result = Nan::New<Object>();
 	as_nodes *nodes = as_nodes_reserve(cluster);
