@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2018-2023 Aerospike, Inc.
+ * Copyright 2018-2026 Aerospike, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -60,6 +60,11 @@ NAN_METHOD(AerospikeClient::GetStats)
 		Nan::ObjectWrap::Unwrap<AerospikeClient>(info.This());
 	if (client->closed)
 		return;
+
+	// No cluster yet, or one being built by a connect on another thread.
+	if (client->connecting || !client->as->cluster) {
+		return Nan::ThrowError("stats: the client is not connected");
+	}
 
 	as_cluster_stats cluster_stats;
 	aerospike_stats(client->as, &cluster_stats);
