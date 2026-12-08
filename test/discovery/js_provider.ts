@@ -655,6 +655,9 @@ describe('JavaScript seed provider', function () {
   })
 
   it('answers other calls safely while a connect runs on its own thread, and normally after', async function () {
+    // _routing() is the L5 driver's internal view of the nodes and partition
+    // owners; like the public methods it must not read the cluster mid-connect.
+    const routing = () => (client as any).as_client._routing(helper.namespace)
     const p = provider(async () => {
       await new Promise(resolve => setTimeout(resolve, 300))
       return [seedHost()]
@@ -667,6 +670,7 @@ describe('JavaScript seed provider', function () {
       rounds++
       expect(client.getNodes()).to.eql([])
       expect(client.isConnected()).to.be.false
+      expect(routing(), '_routing() while connecting').to.be.null
       for (const call of [() => client.stats(), () => client.addSeedHost(seed.addr, seed.port), () => client.removeSeedHost(seed.addr, seed.port)]) {
         try {
           call()
@@ -684,6 +688,9 @@ describe('JavaScript seed provider', function () {
       expect(client.getNodes().length).to.be.at.least(1)
       expect(client.isConnected()).to.be.true
       expect(client.stats().nodes.length).to.be.at.least(1)
+      const after = routing()
+      expect(after, '_routing() once connected').to.not.be.null
+      expect(after.nodes.length).to.be.at.least(1)
       client.addSeedHost(seed.addr, seed.port)
       client.removeSeedHost(seed.addr, seed.port)
       const key = new Aerospike.Key(helper.namespace, helper.set, 'js-provider/after')
@@ -693,6 +700,45 @@ describe('JavaScript seed provider', function () {
     } finally {
       client.close()
     }
+  })
+
+  it('never gives _routing() a cluster that a connect on its own thread is still building', async function () {
+    // The C client sets the cluster a few milliseconds before the connect ends.
+    // Without the connecting check, _routing() read it in that window in about
+    // one connect in five, so this reads on every event-loop turn over ten
+    // connects.
+    this.timeout(60000)
+    let reads = 0
+    const early: string[] = []
+    for (let i = 0; i < 10; i++) {
+      const p = provider(async () => {
+        await new Promise(resolve => setTimeout(resolve, 50))
+        return [seedHost()]
+      })
+      const client = new Aerospike.Client(config(p))
+      let done = false
+      const spin = (): void => {
+        if (done) return
+        reads++
+        if ((client as any).as_client._routing(helper.namespace) !== null && !client.isConnected()) {
+          early.push(`connect ${i}`)
+        }
+        setImmediate(spin)
+      }
+      setImmediate(spin)
+      try {
+        await client.connect()
+      } finally {
+        done = true
+      }
+      try {
+        expect((client as any).as_client._routing(helper.namespace).nodes.length).to.be.at.least(1)
+      } finally {
+        client.close()
+      }
+    }
+    expect(reads, 'reads during the connects').to.be.above(1000)
+    expect(early, 'routing read while still connecting').to.eql([])
   })
 
   const hostile: Array<[string, () => any, RegExp]> = [
