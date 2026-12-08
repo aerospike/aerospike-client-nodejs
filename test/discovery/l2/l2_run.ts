@@ -328,8 +328,8 @@ describe('L2 run', function () {
           samples++
           if (held !== seed) bad.push(held)
           const text = log.read()
-          forward = text.split(`translated nodes ${a} and ${b} to the same address ${address}`).length - 1
-          reverse = text.split(`translated nodes ${b} and ${a} to the same address ${address}`).length - 1
+          forward = text.split(`left node ${a} with no address of its own: ${address} is used by ${b}`).length - 1
+          reverse = text.split(`left node ${b} with no address of its own: ${address} is used by ${a}`).length - 1
           if ((forward >= COLLISION_WARNS && reverse >= COLLISION_WARNS) || Date.now() - begin >= COLLISION_MS) break
           await sleep(SAMPLE_MS)
         }

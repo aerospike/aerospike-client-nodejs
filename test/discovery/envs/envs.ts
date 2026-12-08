@@ -481,13 +481,29 @@ describe('conformance test environment', function () {
       }, 20000)
     })
 
-    it('fails with ERR_ALTERNATE_ADDRESS_MISSING, naming the setting, when a node has no alternate address', async function () {
-      for (const seed of [node('MISSING_NODE_A'), node('MISSING_NODE_B')]) {
-        const error = await connectError(config(seed, logFile()))
-        expect(error, `seeded at ${seed.name}`).to.be.instanceOf(Aerospike.AerospikeError)
-        expect(error.code).to.equal(Aerospike.status.ERR_ALTERNATE_ADDRESS_MISSING)
-        expect(error.message).to.match(/use_services_alternate/)
-      }
+    // A peer with no alternate address is left out and warned about on every
+    // tend; it doesn't fail the connect.
+    it('seeded at the node with an alternate address, holds only that node and warns about the other on every tend', async function () {
+      const a = node('MISSING_NODE_A')
+      const b = node('MISSING_NODE_B')
+      const log = logFile()
+      await withClient(config(a, log), async client => {
+        const deadline = Date.now() + 3000
+        while (Date.now() < deadline) {
+          expect(client.getNodes().map((n: any) => n.name)).to.eql([a.name])
+          await sleep(SAMPLE_MS)
+        }
+      }, 20000)
+      const warnings = log.read().split(`Node ${b.name} has no alternate-access-address and use_services_alternate`).length - 1
+      expect(warnings, `warnings naming ${b.name}`).to.be.at.least(2)
+    })
+
+    it('seeded at the node with no alternate address, fails with ERR_ALTERNATE_ADDRESS_MISSING naming the setting', async function () {
+      const b = node('MISSING_NODE_B')
+      const error = await connectError(config(b, logFile()))
+      expect(error).to.be.instanceOf(Aerospike.AerospikeError)
+      expect(error.code).to.equal(Aerospike.status.ERR_ALTERNATE_ADDRESS_MISSING)
+      expect(error.message).to.match(/use_services_alternate/)
     })
   })
 
