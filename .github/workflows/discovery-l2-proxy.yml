@@ -8,9 +8,10 @@ name: Discovery L2 proxy
 #
 # Community runs every profile on every pull request and needs no secret.
 # Enterprise (default and cn-only, with server TLS) needs the FEATURES_CONF
-# secret, and the development server that advertises access addresses verbatim
-# needs JFrog OIDC, from the OIDC_PROVIDER_NAME and OIDC_AUDIENCE repository
-# variables. Fork pull requests get neither the secret nor the OIDC token.
+# secret. The verbatim access address jobs run an Enterprise server image from
+# JFrog, so they need both that secret and JFrog OIDC, from the
+# OIDC_PROVIDER_NAME and OIDC_AUDIENCE repository variables.
+# Fork pull requests get neither the secret nor the OIDC token.
 # The gate job decides which of those run and reports every layer it skips, so
 # none is skipped silently.
 #
@@ -74,7 +75,7 @@ jobs:
             reason="fork pull requests get no secrets"
             layers=$(jq -cn --arg reason "${reason}" '[
               {layer: "L2 EE", tests: "ee default and cn-only profiles", reason: $reason},
-              {layer: "L2 verbatim access address", tests: "pass-through-ports with an unresolvable hostname and unresolved-access on the development server", reason: $reason}
+              {layer: "L2 verbatim access address", tests: "pass-through-ports with an unresolvable hostname and unresolved-access on an Enterprise server that advertises access addresses verbatim", reason: $reason}
             ]')
           else
             if [[ "${HAS_FEATURES_CONF}" == true ]]; then
@@ -82,10 +83,12 @@ jobs:
             else
               layers=$(jq -c '. + [{layer: "L2 EE", tests: "ee default and cn-only profiles", reason: "the FEATURES_CONF secret is not set"}]' <<< "${layers}")
             fi
-            if [[ "${HAS_JFROG_OIDC}" == true ]]; then
-              verbatim=true
+            if [[ "${HAS_FEATURES_CONF}" != true ]]; then
+              layers=$(jq -c '. + [{layer: "L2 verbatim access address", tests: "pass-through-ports with an unresolvable hostname and unresolved-access on an Enterprise server that advertises access addresses verbatim", reason: "the FEATURES_CONF secret is not set"}]' <<< "${layers}")
+            elif [[ "${HAS_JFROG_OIDC}" != true ]]; then
+              layers=$(jq -c '. + [{layer: "L2 verbatim access address", tests: "pass-through-ports with an unresolvable hostname and unresolved-access on an Enterprise server that advertises access addresses verbatim", reason: "the OIDC_PROVIDER_NAME and OIDC_AUDIENCE variables are not set"}]' <<< "${layers}")
             else
-              layers=$(jq -c '. + [{layer: "L2 verbatim access address", tests: "pass-through-ports with an unresolvable hostname and unresolved-access on the development server", reason: "the OIDC_PROVIDER_NAME and OIDC_AUDIENCE variables are not set"}]' <<< "${layers}")
+              verbatim=true
             fi
           fi
           echo "enterprise=${enterprise}" >> "${GITHUB_OUTPUT}"
@@ -136,8 +139,8 @@ jobs:
     secrets:
       FEATURES_CONF: ${{ secrets.FEATURES_CONF }}
 
-  # The 8.2.1 RC5 build advertises access addresses verbatim. Move to the
-  # 8.2.1 release tag once it is out.
+  # These jobs need a server that advertises access addresses verbatim; they run
+  # an Enterprise server image from JFrog. Move to a release tag once one is out.
   l2-proxy-verbatim:
     name: L2 proxy (verbatim access address)
     needs: gate
@@ -161,12 +164,13 @@ jobs:
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
       manifest: test/discovery/l5-aws.manifest
       profile: ${{ matrix.profile }}
-      edition: ce
-      server-image: aerospike.jfrog.io/database-docker-dev-local/aerospike-server:8.2.1.0-80_20261205T044123Z
+      edition: ee
+      server-image: aerospike.jfrog.io/database-docker-dev-local/aerospike-server-enterprise:8.2.1.0-81_20261207T183748Z
       registry: aerospike.jfrog.io
       unresolved-hostname: ${{ matrix.unresolved-hostname }}
       verbatim-access-address: ${{ matrix.verbatim-access-address }}
       conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
     secrets:
+      FEATURES_CONF: ${{ secrets.FEATURES_CONF }}
       JFROG_OIDC_PROVIDER: ${{ vars.OIDC_PROVIDER_NAME }}
       JFROG_OIDC_AUDIENCE: ${{ vars.OIDC_AUDIENCE }}

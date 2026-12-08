@@ -5,7 +5,7 @@ name: Discovery L3 kind
 # driver, built with test/discovery/l5-aws.manifest, as the Java client does.
 # Each profile is its own job; the results artifact is named after the profile.
 #
-# Every profile runs the Aerospike 8.2.1 RC5 Enterprise server from JFrog, pulled
+# Every profile runs an Aerospike Enterprise server image from JFrog, pulled
 # with JFrog OIDC from the OIDC_PROVIDER_NAME and OIDC_AUDIENCE repository
 # variables, and needs the Enterprise feature key (FEATURES_CONF). Fork pull
 # requests get neither the secret nor the OIDC token. The gate job decides whether L3 runs and reports the skip,
@@ -129,7 +129,7 @@ jobs:
       ako-version: ${{ matrix.ako-version }}
       ako-helm-repo: ${{ matrix.ako-helm-repo }}
       cluster-chart-version: ${{ matrix.cluster-chart-version }}
-      server-image: aerospike.jfrog.io/database-docker-dev-local/aerospike-server-enterprise:8.2.1.0-80_20261205T044123Z
+      server-image: aerospike.jfrog.io/database-docker-dev-local/aerospike-server-enterprise:8.2.1.0-81_20261207T183748Z
       registry: aerospike.jfrog.io
       conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
     secrets:
