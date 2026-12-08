@@ -197,6 +197,7 @@ NAN_MODULE_INIT(Aerospike)
 	export("subcode", subcode());
 	export("ttl", ttl_enum_values());
 	export("auth", auth_mode_enum_values());
+	export("discoveryDefaults", discovery_defaults());
 	export("batchTypes", batchTypes());
 	export("queryDuration", queryDuration());
 	export("binDataType", binDataType());

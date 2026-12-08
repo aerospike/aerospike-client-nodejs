@@ -26,6 +26,7 @@
 v8::Local<v8::Object> auth_mode_enum_values();
 v8::Local<v8::Object> bitwise_enum_values();
 v8::Local<v8::Object> ctxType();
+v8::Local<v8::Object> discovery_defaults();
 v8::Local<v8::Object> cdtOpContext();
 v8::Local<v8::Object> cdt_opcode_values();
 v8::Local<v8::Object> generation_policy_values();

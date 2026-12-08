@@ -51,7 +51,7 @@ describe('ipMap #noserver', function () {
 
     it('names the bad entry in the error', function () {
       expect(() => new Config({ ipMap: { '10.0.0.5': 'gw', '10.0.0.6': 7 } } as any))
-        .to.throw(TypeError, 'ipMap entry "10.0.0.6" must map a non-empty host to a non-empty host string')
+        .to.throw(Aerospike.AerospikeError, 'ipMap entry "10.0.0.6" must map a non-empty host to a non-empty host string')
     })
   })
 
@@ -119,15 +119,15 @@ describe('ipMap #noserver', function () {
     ]
 
     invalid.forEach(([name, ipMap]) => {
-      it(`rejects ${name} with a TypeError naming ipMap`, function () {
-        expect(() => new Config({ ipMap } as ConfigOptions)).to.throw(TypeError, /ipMap/)
-        expect(() => Aerospike.client({ ipMap } as ConfigOptions)).to.throw(TypeError, /ipMap/)
+      it(`rejects ${name} with an AerospikeError naming ipMap`, function () {
+        expect(() => new Config({ ipMap } as ConfigOptions)).to.throw(Aerospike.AerospikeError, /ipMap/)
+        expect(() => Aerospike.client({ ipMap } as ConfigOptions)).to.throw(Aerospike.AerospikeError, /ipMap/)
       })
 
-      // The native layer checks again, for callers that skip Config. It returns
-      // null for an invalid config, which Client turns into an AerospikeError.
+      // The native layer checks again, for callers that skip Config. It throws
+      // for an invalid config, which Client turns into an AerospikeError.
       it(`rejects ${name} in the native layer too`, function () {
-        expect(native.client({ hosts: 'localhost:3000', ipMap })).to.be.null
+        expect(() => native.client({ hosts: 'localhost:3000', ipMap })).to.throw(/^Invalid client configuration/)
       })
     })
 
@@ -139,7 +139,7 @@ describe('ipMap #noserver', function () {
     // and must be freed on the error path.
     it('rejects a later invalid option after building a valid ipMap', function () {
       const config = { hosts: 'localhost:3000', ipMap: { '10.0.0.5': 'gw.example.com' }, appId: 123 }
-      expect(native.client(config)).to.be.null
+      expect(() => native.client(config)).to.throw(/^Invalid client configuration/)
       expect(() => Aerospike.client(config as any)).to.throw(Aerospike.AerospikeError, 'Invalid client configuration')
     })
 
