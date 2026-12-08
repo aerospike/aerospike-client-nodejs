@@ -100,6 +100,11 @@ jobs:
   # Every profile on Aerospike Community.
   l2-proxy:
     name: L2 proxy
+    # l2-proxy.yaml asks for id-token: write (JFrog OIDC when a registry is set);
+    # a caller that grants less makes the whole run fail at startup.
+    permissions:
+      contents: read
+      id-token: write
     uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
     with:
       client-repository: ${{ github.repository }}
@@ -115,6 +120,11 @@ jobs:
     name: L2 proxy (ee)
     needs: gate
     if: needs.gate.outputs.enterprise == 'true'
+    # l2-proxy.yaml asks for id-token: write (JFrog OIDC when a registry is set);
+    # a caller that grants less makes the whole run fail at startup.
+    permissions:
+      contents: read
+      id-token: write
     uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
     with:
       client-repository: ${{ github.repository }}
