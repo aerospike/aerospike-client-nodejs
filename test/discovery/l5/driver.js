@@ -316,9 +316,6 @@ class Driver {
     this.lastKey = null
     this.unownedSince = null
     this.longestUnownedMs = 0
-    this.nodeCounts = new Map()
-    this.clientErrors = 0
-    this.clientTimeouts = 0
     this.watching = null
     this.quitting = false
     this.workers = []
@@ -523,32 +520,15 @@ class Driver {
       snapshot.owners = routing.owners
       snapshot.longestUnownedMs = Math.max(this.longestUnownedMs, open)
     }
-    this.countClientErrors()
-    snapshot.clientErrors = this.clientErrors
-    snapshot.clientTimeouts = this.clientTimeouts
+    // No clientErrors or clientTimeouts: the C client counts node errors and
+    // timeouts only for commands its metrics sample, and the driver runs with
+    // metrics off, so the counts would never move. The C driver leaves them
+    // out for the same reason.
     snapshot.succeeded = this.succeeded
     snapshot.failed = this.failed
     snapshot.maxLatencyMs = this.maxLatencyMs
     snapshot.lastError = this.lastError
     write(snapshot)
-  }
-
-  // The client's error and timeout counts, summed over nodes. Each node counts
-  // from zero when the client adds it, and its counts go when it is removed, so
-  // the totals add up each node's increases and never go down.
-  countClientErrors () {
-    const nodes = this.client.stats().nodes
-    const present = new Set()
-    for (const node of nodes) {
-      present.add(node.name)
-      const last = this.nodeCounts.get(node.name) || { errors: 0, timeouts: 0 }
-      this.clientErrors += node.errorCount >= last.errors ? node.errorCount - last.errors : node.errorCount
-      this.clientTimeouts += node.timeoutCount >= last.timeouts ? node.timeoutCount - last.timeouts : node.timeoutCount
-      this.nodeCounts.set(node.name, { errors: node.errorCount, timeouts: node.timeoutCount })
-    }
-    for (const name of this.nodeCounts.keys()) {
-      if (!present.has(name)) this.nodeCounts.delete(name)
-    }
   }
 
   checkReachable () {

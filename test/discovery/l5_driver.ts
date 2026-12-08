@@ -266,9 +266,9 @@ describe('L5 driver #noserver', function () {
   })
 
   describe('snapshots', function () {
-    function fakeDriver (raw: () => any, stats: () => any = () => ({ nodes: [] })): any {
+    function fakeDriver (raw: () => any): any {
       const d = new driver.Driver(driver.parseArgs(required))
-      d.client = { as_client: { _routing: raw }, stats }
+      d.client = { as_client: { _routing: raw } }
       return d
     }
     const node = (active = true, port = 3000) => ({ name: 'A', address: '10.0.0.1', port, active })
@@ -329,30 +329,6 @@ describe('L5 driver #noserver', function () {
       expect(d.longestUnownedMs).to.equal(0)
       // The open stretch restarts at the reset.
       expect(d.unownedSince).to.equal(d.resetAt)
-    })
-
-    it('sums the client error and timeout counts over nodes, never going down when a node leaves or returns', function () {
-      let nodes: any[] = []
-      const counts = (name: string, errorCount: number, timeoutCount: number) => ({ name, errorCount, timeoutCount })
-      const d = fakeDriver(() => ({ nodes: [node()], masters: new Array(4096).fill('A') }), () => ({ nodes }))
-      const out = capture(true)
-      try {
-        const steps: Array<[any[], number, number]> = [
-          [[counts('A', 2, 1), counts('B', 3, 0)], 5, 1],
-          [[counts('A', 4, 1), counts('B', 3, 2)], 7, 3],
-          // B leaves: its counts stay in the totals.
-          [[counts('A', 4, 1)], 7, 3],
-          // B returns and counts from zero again.
-          [[counts('A', 4, 1), counts('B', 1, 0)], 8, 3]
-        ]
-        for (const [next] of steps) {
-          nodes = next
-          d.poll(true)
-        }
-        expect(out.stdout.map(l => [l.clientErrors, l.clientTimeouts])).to.eql(steps.map(([, e, t]) => [e, t]))
-      } finally {
-        out.restore()
-      }
     })
   })
 
@@ -505,9 +481,7 @@ describe('L5 driver against a server', function () {
     const snapshots = run.lines.filter(l => l.type === 'snapshot')
     expect(snapshots.length).to.be.at.least(20)
     const last = snapshots[snapshots.length - 1]
-    expect(last).to.have.keys('type', 't', 'reason', 'nodes', 'unowned', 'owners', 'longestUnownedMs', 'clientErrors', 'clientTimeouts', 'succeeded', 'failed', 'maxLatencyMs', 'lastError')
-    expect(last.clientErrors).to.be.a('number').and.at.least(0)
-    expect(last.clientTimeouts).to.be.a('number').and.at.least(0)
+    expect(last).to.have.keys('type', 't', 'reason', 'nodes', 'unowned', 'owners', 'longestUnownedMs', 'succeeded', 'failed', 'maxLatencyMs', 'lastError')
     expect(last.nodes).to.have.lengthOf(1)
     expect(last.nodes[0]).to.include({ name: nodeName, port: seed.port, active: true, reachable: true })
     expect(last.nodes[0].host).to.equal(last.nodes[0].address)
