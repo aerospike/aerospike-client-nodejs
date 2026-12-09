@@ -40,21 +40,32 @@ function Parse-IniFile {
 	return ConvertFrom-StringData($ini -join "`n")
 }
 
-# Download a file and check it's SHA256 checksum.
+# Download a file.
 function Download {
 	param(
 		[string]$uri,
-		[string]$outfile,
-		[string]$hash
+		[string]$outfile
 	)
 
 	Write-Host "Downloading ${uri} to ${outfile}"
 	Invoke-WebRequest -Uri $uri -OutFile $outfile
-	$sha256 = (Get-FileHash $outfile -Algorithm Sha256).Hash
-	Write-Verbose "Validating ${outfile} checksum (expected: ${hash})"
-	if (! $sha256 -eq $hash) {
-		Write-Error "Checksum mis-match: ${outfile} - expected: ${hash}, actual: ${sha256}"
-		throw "Checksum mis-match: ${outfile} - expected: ${hash}, actual: ${sha256}"
+}
+
+# Check a file's SHA256 checksum. Stops the build if it does not match. A missing
+# file or a missing expected hash never matches.
+function Assert-FileHash {
+	param(
+		[string]$file,
+		[string]$hash
+	)
+
+	$sha256 = (Get-FileHash $file -Algorithm Sha256 -ErrorAction SilentlyContinue).Hash
+	Write-Verbose "Validating ${file} checksum (expected: ${hash})"
+	if (($null -eq $sha256) -or ($sha256 -ne $hash)) {
+		# Remove the file so a rerun downloads a fresh copy instead of reusing this one.
+		Remove-Item $file -Force -ErrorAction SilentlyContinue
+		Write-Error "Checksum mis-match: ${file} - expected: ${hash}, actual: ${sha256}"
+		throw "Checksum mis-match: ${file} - expected: ${hash}, actual: ${sha256}"
 	}
 }
 
@@ -83,8 +94,9 @@ function Install-Package {
 
 	if (! (Test-Path $outpath)) {
 		if (! (Test-Path $archive)) {
-			Download $uri $archive $hash
+			Download $uri $archive
 		}
+		Assert-FileHash $archive $hash
 		if ($createDir) {
 			Unzip $archive $outpath
 		} else {
@@ -213,7 +225,7 @@ $LibYamlUrl = "https://www.nuget.org/api/v2/package/libyaml/${LibYamlVersion}"
 # Add hash file implementation later
 # #$LibYamlArchiveHash = $LibYamlHashes[$LibYamlArchive]
 
-Install-Package -uri $LibYamlUrl -archive $LibYamlArchive -outpath $LibYamlSrcPath -hash "DA3A142BD072B0FFEBA67FE0C178D152EF8276A6469D6F80D6FE497C905C48EC" -createdir
+Install-Package -uri $LibYamlUrl -archive $LibYamlArchive -outpath $LibYamlSrcPath -hash "40CA2A23ACBF82BE5FA04FE9812182A32A85F180A0B2E00B8CA5ABD32FE1133F" -createdir
 
 $ProjectFile = Resolve-Path (Join-Path $CClientSrcPath "vs\aerospike\aerospike.vcxproj")
 $NodePath = Split-Path $NodeLibFile -Parent

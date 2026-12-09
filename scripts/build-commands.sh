@@ -32,6 +32,10 @@ LIBUV_VERSION=1.45.0
 LIBUV_DIR=libuv-v${LIBUV_VERSION}
 LIBUV_TAR=${LIBUV_DIR}.tar.gz
 LIBUV_URL=https://dist.libuv.org/dist/v1.45.0/${LIBUV_TAR}
+# SHA-256 of ${LIBUV_TAR}. Keep it in this file, next to the version and URL it
+# belongs to, and change it together with them. Do not fetch it from the
+# download site: a hash served next to the tarball proves nothing.
+LIBUV_SHA256=f5b07f65a1e8166e47983a7ed1f42fae0bee08f7458142170c37332fc676a748
 LIBUV_ABS_DIR=${CWD}/${LIBUV_DIR}
 LIBUV_BUILD=0
 build_arch=$(uname -m)
@@ -124,12 +128,38 @@ configure_nvm() {
   fi
 }
 
+# Prints the SHA-256 of the given file as lowercase hex.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d ' ' -f 1
+  else
+    shasum -a 256 "$1" | cut -d ' ' -f 1
+  fi
+}
+
+# Stops the build unless ${LIBUV_TAR} matches ${LIBUV_SHA256}. A missing file or
+# a missing hash tool gives an empty hash, which never matches.
+verify_libuv_tar() {
+  local actual_sha256=$(sha256_of "${LIBUV_TAR}")
+  if [ "${actual_sha256}" != "${LIBUV_SHA256}" ]; then
+    echo "ERROR: SHA-256 mismatch for ${LIBUV_TAR}" >&2
+    echo "  expected: ${LIBUV_SHA256}" >&2
+    echo "  actual:   ${actual_sha256}" >&2
+    # Remove it so a rerun downloads a fresh copy instead of reusing this one.
+    rm -f "${LIBUV_TAR}"
+    exit 1
+  fi
+  echo "Verified SHA-256 of ${LIBUV_TAR}"
+}
+
 download_libuv() {
   if [[ "$OSTYPE" != "darwin"* ]]; then
     if [ ! -f ${LIBUV_TAR} ]; then
         echo Download ${LIBUV_URL}
         wget ${LIBUV_URL}
     fi
+
+    verify_libuv_tar
 
     if [ ! -d ${LIBUV_DIR} ]; then
         echo Extract ${LIBUV_TAR}
