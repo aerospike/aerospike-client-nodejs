@@ -54,7 +54,7 @@
     "gdb": "gdb --args node ./node_modules/mocha/bin/_mocha -R dot -g '#slow' -i"
   },
   "dependencies": {
-    "minimatch": "^11.0.1"
+    "minimatch": "^11.0.10"
   },
   "optionalDependencies": {
     "@aerospike/prebuild-darwin-arm64": "7.0.0",
