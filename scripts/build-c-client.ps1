@@ -158,14 +158,14 @@ Write-Host ($LibYamlCfg | Out-String)
 $FileHashes = Parse-IniFile $FileHashesIni -sep "  " -swap
 Write-Host ($FileHashes | Out-String)
 
-$OpenSSlHashes = Parse-IniFile $OpenSSLIni -sep "  " -swap
-Write-Host ($OpenSSlHashes | Out-String)
+$OpenSSLHashes = Parse-IniFile $OpenSSLHashesIni -sep "  " -swap
+Write-Host ($OpenSSLHashes | Out-String)
 
-$LuaHashes = Parse-IniFile $LuaIni -sep "  " -swap
+$LuaHashes = Parse-IniFile $LuaHashesIni -sep "  " -swap
+Write-Host ($LuaHashes | Out-String)
+
+$LibYamlHashes = Parse-IniFile $LibYamlHashesIni -sep "  " -swap
 Write-Host ($LibYamlHashes | Out-String)
-
-$LibYamlHashes = Parse-IniFile $LibYamlIni -sep "  " -swap
-Write-Host ($FileHashes | Out-String)
 
 # C client path
 Write-Host "Setting Aerospike C client source path"
@@ -189,11 +189,9 @@ $OpenSSLVersion = "3.0.16"
 $OpenSSLSrcPath = "openssl-native.${OpenSSLVersion}"
 $OpenSSLArchive = "${OpenSSLSrcPath}.zip"
 $OpenSSLUrl = "https://www.nuget.org/api/v2/package/openssl-native/${OpenSSLVersion}"
+$OpenSSLArchiveHash = $OpenSSLHashes[$OpenSSLArchive]
 
-# Add hash file implementation later
-# $OpenSSLArchiveHash = $OpenSSlHashes[$OpenSSLArchive]
-
-Install-Package -uri $OpenSSLUrl -archive $OpenSSLArchive -outpath $OpenSSLSrcPath -hash "DA3A142BD072B0FFEBA67FE0C178D152EF8276A6469D6F80D6FE497C905C48EC" -createdir
+Install-Package -uri $OpenSSLUrl -archive $OpenSSLArchive -outpath $OpenSSLSrcPath -hash $OpenSSLArchiveHash -createdir
 
 # Install LUA package
 Write-Host "Installing lua"
@@ -205,11 +203,9 @@ $LuaVersion = "5.4.6"
 $LuaSrcPath = "lua.${LuaVersion}"
 $LuaArchive = "${LuaSrcPath}.zip"
 $LuaUrl = "https://www.nuget.org/api/v2/package/lua/${LuaVersion}"
+$LuaArchiveHash = $LuaHashes[$LuaArchive]
 
-# Add hash file implementation later
-# $LuaArchiveHash = $LuaHashes[$LuaArchive]
-
-Install-Package -uri $LuaUrl -archive $LuaArchive -outpath $LuaSrcPath -hash "D8D6B5CCA02B3E11C38DD9A4373CAC62E968C35DFAD750C7CDDD88EAA9223034"	 -createdir
+Install-Package -uri $LuaUrl -archive $LuaArchive -outpath $LuaSrcPath -hash $LuaArchiveHash -createdir
 
 #Install libyaml package
 Write-Host "Installing libyaml"
@@ -221,11 +217,9 @@ $LibYamlVersion = "0.2.5.12"
 $LibYamlSrcPath = "libyaml.${LibYamlVersion}"
 $LibYamlArchive = "${LibYamlSrcPath}.zip"
 $LibYamlUrl = "https://www.nuget.org/api/v2/package/libyaml/${LibYamlVersion}"
+$LibYamlArchiveHash = $LibYamlHashes[$LibYamlArchive]
 
-# Add hash file implementation later
-# #$LibYamlArchiveHash = $LibYamlHashes[$LibYamlArchive]
-
-Install-Package -uri $LibYamlUrl -archive $LibYamlArchive -outpath $LibYamlSrcPath -hash "40CA2A23ACBF82BE5FA04FE9812182A32A85F180A0B2E00B8CA5ABD32FE1133F" -createdir
+Install-Package -uri $LibYamlUrl -archive $LibYamlArchive -outpath $LibYamlSrcPath -hash $LibYamlArchiveHash -createdir
 
 $ProjectFile = Resolve-Path (Join-Path $CClientSrcPath "vs\aerospike\aerospike.vcxproj")
 $NodePath = Split-Path $NodeLibFile -Parent
