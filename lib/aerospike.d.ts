@@ -12801,8 +12801,7 @@ export interface Stats {
 
 /**
  * Configure Transport Layer Security (TLS) parameters for secure
- * connections to the database cluster. TLS connections are not supported as
- * of Aerospike Server v3.9 and depend on a future server release.
+ * connections to the database cluster.
  *
  * @since v2.4
  *
@@ -12827,20 +12826,35 @@ export interface TLSInfo
      */
     capath?: string;
     /**
-     * Specifies enabled protocols. The format is
-     * the same as Apache's SSLProtocol documented at
-     * https://httpd.apache.org/docs/current/mod/mod_ssl.html#sslprotocol. If not
-     * specified, the client will use "-all +TLSv1.2". If you are not sure what
-     * protocols to select this option is best left unspecified.
+     * TLS versions the client offers. Each connection uses the highest version
+     * that both the client and the server allow.
+     *
+     * The names are <code>TLSv1</code>, <code>TLSv1.1</code>,
+     * <code>TLSv1.2</code>, <code>TLSv1.3</code>, and <code>all</code> for all of
+     * them. Put <code>+</code> before a name to add a version and <code>-</code>
+     * to remove one, and separate names with spaces or commas, for example
+     * <code>"TLSv1.2 +TLSv1.3"</code> or <code>"TLSv1.2,+TLSv1.3"</code>. If you
+     * allow <code>TLSv1.3</code> together with an older version, also allow every
+     * version between them.
+     *
+     * By default the client offers TLS 1.2 and TLS 1.3. <code>TLSv1</code> and
+     * <code>TLSv1.1</code> are deprecated and will be removed in a future major
+     * release. If you are not sure what to set, leave this unset.
      */
     protocols?: string;
     /**
-     * Specifies enabled cipher suites. The
-     * format is the same as OpenSSL's Cipher List Format documented at
-     * https://www.openssl.org/docs/manmaster/apps/ciphers.html. If not specified
-     * the OpenSSL default cipher suite described in the ciphers documentation
-     * will be used. If you are not sure what cipher suite to select this option
-     * is best left unspecified.
+     * Cipher suites the client offers, as one list separated by colons.
+     *
+     * TLS 1.2 and older use OpenSSL cipher names, in the format of OpenSSL's
+     * cipher list: https://docs.openssl.org/master/man1/openssl-ciphers/. TLS 1.3
+     * uses suite names that start with <code>TLS_</code>, such as
+     * <code>TLS_AES_256_GCM_SHA384</code>, listed in order of preference and
+     * without a <code>!</code>, <code>-</code> or <code>+</code> prefix.
+     *
+     * If the list has no TLS 1.3 suite, TLS 1.3 uses OpenSSL's default suites.
+     * If it has only TLS 1.3 suites, set <code>protocols</code> to
+     * <code>TLSv1.3</code>. By default the client uses OpenSSL's default ciphers
+     * and suites. If you are not sure what to set, leave this unset.
      */
     cipherSuite?: string;
     /**
