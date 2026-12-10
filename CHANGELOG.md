@@ -54,6 +54,9 @@ Breaking changes below require a **major** version bump; they are intended to sh
   * [CLIENT-5736] Pluggable discovery adds no npm dependency: the dns and aws-tags providers and address translation run in the C client.
   * [CLIENT-5736] The AWS operational envelope is partly unvalidated: connection-pool behaviour against a real PrivateLink idle teardown and AWS's 50-listener-per-endpoint ceiling have not been exercised.
 
+* **Bug Fixes**
+  * Serializing an `AerospikeError` (for example with `JSON.stringify`, pino or winston) no longer copies the failed command's client and arguments: the command now serializes as `{ key }`. Logging a failed batch duplicated its whole payload, which could exhaust memory, and the client config, including the password, appeared in the output. `error.command` and `error.client` are unchanged. [#1076](https://github.com/aerospike/aerospike-client-nodejs/issues/1076)
+
 * **Documentation**
   * String `toInteger` / `toDouble` / `b64Decode` / `toString` (operate and `exp.string`): document the server error contract (`ERR_OP_NOT_APPLICABLE` with conversion / UTF-8 / base64 subcodes; `toString` accepts integer, float, bool, string, blob and returns `ERR_BIN_INCOMPATIBLE_TYPE` for list/map/GeoJSON/HLL).
   * `exp.isTombstone()` / `exp.ops.IS_TOMBSTONE`: documented that the Node binding maps this API to Aerospike `_AS_EXP_CODE_IS_TOMBSTONE` only; a duplicate or incorrect mapping (for example to `NOT`) would break tombstone checks. See `src/main/enums/exp_enum.cc` maintainer comment.
