@@ -10,6 +10,7 @@
 | `commands.ts` | Every kind of command over TLS 1.3 | The test server |
 | `pool.ts` | Idle pooled connections: reused, closed by the server, or sent data nobody asked for | The test server |
 | `failures.ts` | Servers that break the handshake: no answer, not TLS, hang-up | The test server |
+| `in_doubt.ts` | A connection closed without an alert after the command: the write is in doubt | The test server |
 | `rejection.ts` | A server that rejects the client certificate while the client runs: no write in doubt that the server didn't receive, with access control off and on | An Enterprise server with TLS 1.3 |
 | `cluster.ts` | A cluster over TLS: finding every node and using it | An Enterprise cluster with TLS 1.3 |
 

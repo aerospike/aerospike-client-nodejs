@@ -119,6 +119,12 @@ export class TlsProxy {
     await this.request('sendJunk')
   }
 
+  // From now on, closes any connection the client sends a request on, without
+  // a TLS alert and without passing the request on to the node.
+  async hangUpOnRequest (): Promise<void> {
+    await this.request('hangUpOnRequest')
+  }
+
   async close (): Promise<void> {
     await this.request('close')
     await this.worker.terminate()

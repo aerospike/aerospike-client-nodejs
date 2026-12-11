@@ -64,7 +64,7 @@ async function main () {
   } finally {
     client.close()
   }
-  console.log(`TLS 1.3 ok: ${path.relative(root, built)} (Node ${process.version}, OpenSSL ${process.versions.openssl})`)
+  console.log(`TLS 1.3 ok: ${path.relative(root, built)} (Node ${process.version}, runtime OpenSSL ${process.versions.openssl})`)
 }
 
 main()

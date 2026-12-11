@@ -28,8 +28,11 @@ const { upstream, server: serverOptions } = workerData as ProxyWorkerData
 let newConnections: NewConnections = workerData.newConnections
 const sessions: ProxySession[] = []
 const open = new Set<net.Socket>()
-// The client side of each open connection.
+// The client side of each open connection, and its TCP socket by client port.
 const clients = new Set<tls.TLSSocket>()
+const tcpByPort = new Map<number, net.Socket>()
+// When set, a request on any connection closes it instead of reaching the node.
+let hangUpOnRequest = false
 
 function commonName (socket: tls.TLSSocket): string | null {
   const name = socket.getPeerCertificate().subject?.CN
@@ -53,6 +56,11 @@ const tlsServer = tls.createServer(serverOptions, socket => {
     s.on('close', () => open.delete(s))
   }
   socket.on('data', data => {
+    if (hangUpOnRequest) {
+      // Close the TCP connection under TLS, so the client gets no TLS alert.
+      tcpByPort.get(socket.remotePort!)?.destroy()
+      return
+    }
     session.bytesToServer += data.length
     node.write(data)
   })
@@ -71,8 +79,14 @@ tlsServer.on('tlsClientError', error => {
 // happens to it: TLS as usual, no answer at all, a reply that isn't TLS, or a
 // hang-up once the client starts the handshake.
 const server = net.createServer(raw => {
+  // A closed socket no longer has its remote port, so keep it.
+  const port = raw.remotePort!
   open.add(raw)
-  raw.on('close', () => open.delete(raw))
+  tcpByPort.set(port, raw)
+  raw.on('close', () => {
+    open.delete(raw)
+    tcpByPort.delete(port)
+  })
   raw.on('error', () => {})
   switch (newConnections) {
     case 'tls':
@@ -103,6 +117,9 @@ parentPort!.on('message', ({ id, request }: { id: number, request: any }) => {
   } else if (request === 'sendJunk') {
     // Application data the client never asked for, on every connection.
     for (const socket of clients) socket.write('junk')
+    parentPort!.postMessage({ id })
+  } else if (request === 'hangUpOnRequest') {
+    hangUpOnRequest = true
     parentPort!.postMessage({ id })
   } else if (request.newConnections) {
     newConnections = request.newConnections
