@@ -84,7 +84,7 @@ jobs:
           echo "layers=${layers}" >> "${GITHUB_OUTPUT}"
 
       - name: Report skipped layers
-        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@64965257a0170345f405c2f3377ea816248d19f6 # main
         with:
           layers: ${{ steps.gate.outputs.layers }}
 
@@ -135,7 +135,7 @@ jobs:
             cluster-chart-version: 4.7.0
             server-image: aerospike.jfrog.io/database-docker-dev-local/aerospike-server-enterprise:8.2.1.0-81_20261207T183748Z
             registry: aerospike.jfrog.io
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l3-kind.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l3-kind.yaml@64965257a0170345f405c2f3377ea816248d19f6 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -146,7 +146,7 @@ jobs:
       cluster-chart-version: ${{ matrix.cluster-chart-version }}
       server-image: ${{ matrix.server-image }}
       registry: ${{ matrix.registry }}
-      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
+      conformance-ref: 64965257a0170345f405c2f3377ea816248d19f6
     secrets:
       FEATURES_CONF: ${{ secrets.FEATURES_CONF }}
       JFROG_OIDC_PROVIDER: ${{ vars.OIDC_PROVIDER_NAME }}

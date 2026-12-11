@@ -80,7 +80,7 @@ jobs:
           echo "layers=${layers}" >> "${GITHUB_OUTPUT}"
 
       - name: Report skipped layers
-        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@64965257a0170345f405c2f3377ea816248d19f6 # main
         with:
           layers: ${{ steps.gate.outputs.layers }}
 
@@ -90,11 +90,11 @@ jobs:
       fail-fast: false
       matrix:
         environment: [port-map, collision, yaml, pass-through, on-miss, alt-missing]
-    uses: aerospike/aerospike-client-conformance/.github/workflows/test-envs.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/test-envs.yaml@64965257a0170345f405c2f3377ea816248d19f6 # main
     with:
       environment: ${{ matrix.environment }}
       server-image: aerospike/aerospike-server:8.2.0.1
-      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
+      conformance-ref: 64965257a0170345f405c2f3377ea816248d19f6
       command: test/discovery/envs/run.sh
 
   enterprise:
@@ -105,11 +105,11 @@ jobs:
       fail-fast: false
       matrix:
         environment: [tls-matching, dns, aws-tags]
-    uses: aerospike/aerospike-client-conformance/.github/workflows/test-envs.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/test-envs.yaml@64965257a0170345f405c2f3377ea816248d19f6 # main
     with:
       environment: ${{ matrix.environment }}
       server-image: aerospike/aerospike-server-enterprise:8.2.0.0
-      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
+      conformance-ref: 64965257a0170345f405c2f3377ea816248d19f6
       command: test/discovery/envs/run.sh
     secrets:
       features-conf: ${{ secrets.FEATURES_CONF }}

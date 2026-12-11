@@ -96,7 +96,7 @@ jobs:
           echo "layers=${layers}" >> "${GITHUB_OUTPUT}"
 
       - name: Report skipped layers
-        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+        uses: aerospike/aerospike-client-conformance/.github/actions/report-skipped-layers@64965257a0170345f405c2f3377ea816248d19f6 # main
         with:
           layers: ${{ steps.gate.outputs.layers }}
 
@@ -108,14 +108,14 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@64965257a0170345f405c2f3377ea816248d19f6 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
       manifest: test/discovery/l5-aws.manifest
       profile: all
       edition: ce
-      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
+      conformance-ref: 64965257a0170345f405c2f3377ea816248d19f6
 
   # Enterprise with server TLS: the default profile, and cn-only, whose
   # certificate carries the TLS name only as its common name.
@@ -128,14 +128,14 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@64965257a0170345f405c2f3377ea816248d19f6 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
       manifest: test/discovery/l5-aws.manifest
       profile: default,cn-only
       edition: ee
-      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
+      conformance-ref: 64965257a0170345f405c2f3377ea816248d19f6
     secrets:
       FEATURES_CONF: ${{ secrets.FEATURES_CONF }}
 
@@ -158,7 +158,7 @@ jobs:
           - profile: unresolved-access
             unresolved-hostname: false
             verbatim-access-address: true
-    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+    uses: aerospike/aerospike-client-conformance/.github/workflows/l2-proxy.yaml@64965257a0170345f405c2f3377ea816248d19f6 # main
     with:
       client-repository: ${{ github.repository }}
       commit: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -169,7 +169,7 @@ jobs:
       registry: aerospike.jfrog.io
       unresolved-hostname: ${{ matrix.unresolved-hostname }}
       verbatim-access-address: ${{ matrix.verbatim-access-address }}
-      conformance-ref: a53f3f00e944c194b6a3afe2ba9fa78960123308
+      conformance-ref: 64965257a0170345f405c2f3377ea816248d19f6
     secrets:
       FEATURES_CONF: ${{ secrets.FEATURES_CONF }}
       JFROG_OIDC_PROVIDER: ${{ vars.OIDC_PROVIDER_NAME }}
