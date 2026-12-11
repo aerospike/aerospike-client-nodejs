@@ -28,14 +28,12 @@
 
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
-import { noVersion, skipUnlessProxyUsable } from './helpers.ts'
+import { LEGACY_CIPHERS, noVersion, skipUnlessProxyUsable } from './helpers.ts'
 import { throughProxy } from './proxy.ts'
 
 const { status } = Aerospike
 
 const VERSIONS = ['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3']
-// TLS 1.0 and 1.1 need OpenSSL security level 0 on both sides.
-const LEGACY_CIPHERS = 'DEFAULT:@SECLEVEL=0'
 const SERVER = { minVersion: 'TLSv1', maxVersion: 'TLSv1.3', ciphers: LEGACY_CIPHERS } as const
 
 type Expected = { version: string } | { missing: string } | { none: true }

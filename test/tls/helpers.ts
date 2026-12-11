@@ -56,6 +56,10 @@ export function pem (file: string): Buffer {
   return fs.readFileSync(certPath(file))
 }
 
+// Ciphers for TLS 1.0 and 1.1, which need OpenSSL security level 0 on both
+// sides.
+export const LEGACY_CIPHERS = 'DEFAULT:@SECLEVEL=0'
+
 // The error for a protocols value that selects no TLS version.
 export function noVersion (protocols: string): string {
   return `TLS protocols '${protocols}' select no protocol version - name at least one (for example TLSv1.2 or TLSv1.3), or leave protocols unset (NULL) for the default`
@@ -119,8 +123,8 @@ export async function errorFrom (fn: () => Promise<unknown>): Promise<any> {
   }
 }
 
-// Sends the C client's log to a file while fn runs, and returns what it
-// logged. The C client logs through the default logging, so this is global.
+// Sends the client's log to a file while fn runs, and returns what it logged.
+// The client logs TLS setup through the default logging, so this is global.
 export async function capturedLog (fn: () => Promise<unknown>, level = Aerospike.log.WARN): Promise<string> {
   const file = path.join(os.tmpdir(), `aerospike-tls-${process.pid}-${Date.now()}.log`)
   const fd = fs.openSync(file, 'w+')

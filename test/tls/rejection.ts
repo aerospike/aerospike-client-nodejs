@@ -18,7 +18,7 @@
 
 /* global describe, it, before, after */
 
-// A server that rejects the client certificate (PRD R17). Over TLS 1.3 the
+// A server that rejects the client certificate. Over TLS 1.3 the
 // client has finished the handshake and sent its command before the server
 // checks the certificate, so the rejection arrives on the first read. The
 // client must treat it as a failed connection: the server never processed the
@@ -87,10 +87,10 @@ async function rejectClient (server: Server, how: string | null) {
   await new Promise(resolve => setTimeout(resolve, REFRESH_MS))
 }
 
-// The load of the PRD's acceptance check: 64 concurrent workers, more than
-// the client's open connections, so it opens new ones after its certificate is
-// rejected. A fixed number of writes, since each rejected write opens a
-// connection, and a time-based load can run the host out of ports.
+// The load: 64 concurrent workers, more than the client's open connections,
+// so it opens new ones after its certificate is rejected. A fixed number of
+// writes, since each rejected write opens a connection, and a time-based load
+// can run the host out of ports.
 const WORKERS = 64
 const WRITES = WORKERS * 4
 
@@ -192,7 +192,7 @@ for (const server of SERVERS) {
       for (const how of Object.keys(REJECTIONS)) {
         // Skipped until the server sends a certificate alert for a blacklisted
         // certificate. Server 8.2.1 sends alert 80 (internal_error), which the
-        // C client can't tell from a failure after the server processed the
+        // client can't tell from a failure after the server processed the
         // request, so over TLS 1.3 writes come back in doubt. With access
         // control on, the login catches the rejection first.
         const waitsOnServer = protocols === 'TLSv1.3' && how === 'is blacklisted' && !server.admin

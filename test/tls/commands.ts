@@ -21,7 +21,7 @@
 // Every kind of command over TLS 1.3, against a server that allows only TLS
 // 1.3. The client runs commands on three paths, each with its own connections:
 // the async commands on the event loop, the sync commands on libuv worker
-// threads (batchGet, batchRemove, query foreach, info), and cluster tending.
+// threads (batchGet, batchRemove, info), and cluster tending.
 
 import type { Client } from '../../lib/aerospike.js'
 

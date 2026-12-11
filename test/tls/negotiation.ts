@@ -19,14 +19,15 @@
 /* global describe, it */
 
 // Which TLS version the client uses against servers that allow different
-// versions (PRD R15 and R16). Every connection of the client is checked: the
-// tend connection and the connections of async and sync commands.
+// versions: TLS 1.3 when the server allows it, TLS 1.2 with a server without
+// TLS 1.3. Every connection of the client is checked: the tend connection and
+// the connections of async and sync commands.
 
 import type { ProxyOptions, ProxySession } from './proxy.ts'
 
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
-import { noVersion, skipUnlessProxyUsable } from './helpers.ts'
+import { LEGACY_CIPHERS, noVersion, skipUnlessProxyUsable } from './helpers.ts'
 import { throughProxy } from './proxy.ts'
 
 const { status } = Aerospike
@@ -35,9 +36,6 @@ const { status } = Aerospike
 const TLS13: ProxyOptions = { minVersion: 'TLSv1.3', maxVersion: 'TLSv1.3' }
 const TLS12: ProxyOptions = { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.2' }
 const TLS12_13: ProxyOptions = { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.3' }
-
-// TLS 1.0 and 1.1 need OpenSSL security level 0 on both sides.
-const LEGACY_CIPHERS = 'DEFAULT:@SECLEVEL=0'
 const TLS10: ProxyOptions = { minVersion: 'TLSv1', maxVersion: 'TLSv1', ciphers: LEGACY_CIPHERS }
 const TLS11: ProxyOptions = { minVersion: 'TLSv1.1', maxVersion: 'TLSv1.1', ciphers: LEGACY_CIPHERS }
 
