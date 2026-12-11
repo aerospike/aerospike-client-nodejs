@@ -12832,10 +12832,10 @@ export interface TLSInfo
      * The names are <code>TLSv1</code>, <code>TLSv1.1</code>,
      * <code>TLSv1.2</code>, <code>TLSv1.3</code>, and <code>all</code> for all of
      * them. Put <code>+</code> before a name to add a version and <code>-</code>
-     * to remove one, and separate names with spaces or commas, for example
-     * <code>"TLSv1.2 +TLSv1.3"</code> or <code>"TLSv1.2,+TLSv1.3"</code>. If you
-     * allow <code>TLSv1.3</code> together with an older version, also allow every
-     * version between them.
+     * to remove one; every name after the first needs one of them. Separate
+     * names with spaces or commas, for example <code>"TLSv1.2 +TLSv1.3"</code>
+     * or <code>"TLSv1.2,+TLSv1.3"</code>. If you allow <code>TLSv1.3</code>
+     * together with an older version, also allow every version between them.
      *
      * By default the client offers TLS 1.2 and TLS 1.3. <code>TLSv1</code> and
      * <code>TLSv1.1</code> are deprecated and will be removed in a future major
