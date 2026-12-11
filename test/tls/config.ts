@@ -26,7 +26,7 @@ import type { TLSInfo } from '../../lib/aerospike.js'
 
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
-import { capturedLog, clientConfig, connectError, unusedHost } from './helpers.ts'
+import { capturedLog, clientConfig, connectError, noVersion, unusedHost } from './helpers.ts'
 
 const { status } = Aerospike
 
@@ -246,10 +246,9 @@ describe('TLS settings #noserver', function () {
       await expectRejected({ protocols: 'all all' }, 'TLS protocol all overrides already set parameters.Check if a +/- prefix is missing ...')
     })
 
-    it('accepts a value that only removes versions, which then can\'t connect', async function () {
-      // The client offers no version; see negotiation.ts.
-      for (const protocols of ['-all', '+TLSv1.3 -all', '   ', ',,,', ' \t, ']) {
-        await expectAccepted({ protocols })
+    it('rejects a value that selects no version', async function () {
+      for (const protocols of ['', '-all', '-TLSv1.3', 'TLSv1.3 -TLSv1.3', '+TLSv1.3 -all', '   ', ',,,', ' \t, ']) {
+        await expectRejected({ protocols }, noVersion(protocols))
       }
     })
 

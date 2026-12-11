@@ -26,7 +26,7 @@ import type { ProxyOptions, ProxySession } from './proxy.ts'
 
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
-import { skipUnlessProxyUsable } from './helpers.ts'
+import { noVersion, skipUnlessProxyUsable } from './helpers.ts'
 import { throughProxy } from './proxy.ts'
 
 const { status } = Aerospike
@@ -135,10 +135,13 @@ describe('TLS version negotiation', function () {
     })
   })
 
-  describe('with protocols that allow no version', function () {
+  describe('with protocols that select no version', function () {
     for (const protocols of ['', '-TLSv1.3', 'TLSv1.3 -TLSv1.3']) {
-      it(`'${protocols}' fails to connect`, async function () {
-        await expectNoCommonVersion(TLS12_13, protocols)
+      it(`'${protocols}' is rejected before any connection is made`, async function () {
+        const { error, sessions } = await throughProxy(TLS12_13, { protocols })
+        expect(error?.code, error?.message).to.equal(status.ERR_TLS_ERROR)
+        expect(error.message).to.equal(noVersion(protocols))
+        expect(sessions).to.deep.equal([])
       })
     }
   })

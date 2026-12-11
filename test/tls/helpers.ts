@@ -56,6 +56,11 @@ export function pem (file: string): Buffer {
   return fs.readFileSync(certPath(file))
 }
 
+// The error for a protocols value that selects no TLS version.
+export function noVersion (protocols: string): string {
+  return `TLS protocols '${protocols}' select no protocol version - name at least one (for example TLSv1.2 or TLSv1.3), or leave protocols unset (NULL) for the default`
+}
+
 // TLS settings that trust the test CA and present the test client
 // certificate, with overrides.
 export function tlsConfig (overrides: Partial<TLSInfo> = {}): TLSInfo {

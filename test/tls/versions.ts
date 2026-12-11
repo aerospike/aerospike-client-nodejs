@@ -22,13 +22,13 @@
 // that accepts TLS 1.0 to 1.3. The rules:
 // - TLS 1.3 together with an older version needs every version between them,
 //   or the setting is rejected;
-// - with no version, the client can't connect;
+// - with no version, the setting is rejected;
 // - otherwise OpenSSL offers the lowest unbroken run of the chosen versions,
 //   and the connection uses the highest version of that run.
 
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
-import { skipUnlessProxyUsable } from './helpers.ts'
+import { noVersion, skipUnlessProxyUsable } from './helpers.ts'
 import { throughProxy } from './proxy.ts'
 
 const { status } = Aerospike
@@ -64,7 +64,7 @@ describe('Every set of TLS versions', function () {
     const want = expected(chosen)
     const outcome = 'version' in want
       ? `uses ${want.version}`
-      : 'missing' in want ? `is rejected for leaving out ${want.missing}` : 'can\'t connect'
+      : 'missing' in want ? `is rejected for leaving out ${want.missing}` : 'is rejected for selecting no version'
 
     it(`'${protocols}' ${outcome}`, async function () {
       const { error, sessions } = await throughProxy(SERVER, { protocols, cipherSuite: LEGACY_CIPHERS })
@@ -76,8 +76,9 @@ describe('Every set of TLS versions', function () {
         expect(error.message).to.equal(`TLS protocols '${protocols}' allow TLSv1.3 and an older version but not ${want.missing} between them - add ${want.missing} or remove the older version`)
         expect(sessions).to.deep.equal([])
       } else {
-        expect(error?.code, error?.message).to.equal(status.ERR_CONNECTION)
-        expect(sessions.filter(s => s.protocol !== null)).to.deep.equal([])
+        expect(error?.code, error?.message).to.equal(status.ERR_TLS_ERROR)
+        expect(error.message).to.equal(noVersion(protocols))
+        expect(sessions).to.deep.equal([])
       }
     })
   }
