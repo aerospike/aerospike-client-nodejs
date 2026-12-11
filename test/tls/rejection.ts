@@ -190,7 +190,14 @@ for (const server of SERVERS) {
 
     for (const protocols of ['TLSv1.3', 'TLSv1.2']) {
       for (const how of Object.keys(REJECTIONS)) {
-        describe(`over ${protocols}, when the client certificate ${how} while the client runs`, function () {
+        // Skipped until the server sends a certificate alert for a blacklisted
+        // certificate. Server 8.2.1 sends alert 80 (internal_error), which the
+        // C client can't tell from a failure after the server processed the
+        // request, so over TLS 1.3 writes come back in doubt. With access
+        // control on, the login catches the rejection first.
+        const waitsOnServer = protocols === 'TLSv1.3' && how === 'is blacklisted' && !server.admin
+        const describeOrSkip = waitsOnServer ? describe.skip : describe
+        describeOrSkip(`over ${protocols}, when the client certificate ${how} while the client runs`, function () {
           const set = `tls_rejection_${process.pid}`
           const prefix = `${protocols}-${how.split(' ')[1]}`
           const key = (command: string, id: number) => new Aerospike.Key(helper.namespace, set, `${prefix}-${command}-${id}`)
