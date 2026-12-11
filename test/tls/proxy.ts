@@ -25,6 +25,7 @@ import type { Client, TLSInfo } from '../../lib/aerospike.js'
 import type { SecureContextOptions, TlsOptions } from 'node:tls'
 
 import { once } from 'node:events'
+import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
 import { clientConfig, errorFrom, pem, testKey, testNodeAddress, tlsConfig, TLS_NAME, withClient } from './helpers.ts'
 
@@ -88,7 +89,7 @@ export class TlsProxy {
       ca: options.requestCert ? pem('ca.pem') : undefined
     }
     const workerData: ProxyWorkerData = { upstream: { host, port }, server, newConnections: options.newConnections ?? 'tls' }
-    const worker = new Worker(new URL('./proxy_worker.mts', import.meta.url), { workerData })
+    const worker = typeScriptWorker(new URL('./proxy_worker.mts', import.meta.url), workerData)
     const [message] = await once(worker, 'message')
     return new TlsProxy(worker, message.port)
   }
@@ -131,6 +132,14 @@ export class TlsProxy {
       if (reply.id === id) return reply
     }
   }
+}
+
+// A worker running a TypeScript file. Node 20 doesn't apply the main thread's
+// tsx loader to worker threads, so the worker registers tsx itself first.
+function typeScriptWorker (file: URL, workerData: unknown): Worker {
+  const tsx = createRequire(import.meta.url).resolve('tsx/esm/api')
+  const bootstrap = `require(${JSON.stringify(tsx)}).register(); import(${JSON.stringify(file.href)})`
+  return new Worker(bootstrap, { eval: true, workerData })
 }
 
 function splitAddress (address: string): [string, number] {
