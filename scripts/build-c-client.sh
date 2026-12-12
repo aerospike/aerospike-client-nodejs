@@ -18,7 +18,7 @@
 
 ################################################################################
 #
-# This script is used to build dependancy c-client sub-module.
+# This script is used to build dependency c-client sub-module.
 #
 ################################################################################
 
