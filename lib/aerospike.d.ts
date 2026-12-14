@@ -12838,8 +12838,8 @@ export interface TLSInfo
      * together with an older version, also allow every version between them.
      *
      * By default the client offers TLS 1.2 and TLS 1.3. <code>TLSv1</code> and
-     * <code>TLSv1.1</code> are deprecated and will be removed in a future major
-     * release. If you are not sure what to set, leave this unset.
+     * <code>TLSv1.1</code> are deprecated and will be removed in Database
+     * 9.0.0. If you are not sure what to set, leave this unset.
      */
     protocols?: string;
     /**
