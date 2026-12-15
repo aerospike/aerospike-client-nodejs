@@ -64,6 +64,7 @@
     "@aerospike/prebuild-win32-x64": "7.0.0"
   },
   "devDependencies": {
+    "@peculiar/x509": "^3.1.0",
     "@types/chai": "^5.2.3",
     "@types/chai-as-promised": "^8.0.2",
     "@types/dockerode": "^4.0.1",
@@ -85,6 +86,7 @@
     "nan": "^2.30.0",
     "node-gyp": "^12.1.0",
     "p-throttle": "^8.1.0",
+    "reflect-metadata": "^0.2.2",
     "standard": "^17.1.0",
     "tmp": "^0.2.4",
     "tsx": "^4.21.0",

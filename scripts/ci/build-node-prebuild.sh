@@ -109,6 +109,7 @@ fi
 npm ci --ignore-scripts
 npm run build
 assert_prebuild_output
+node scripts/ci/assert-tls13.js
 ls -R prebuilds
 
 if [[ "${PLATFORM_TAG}" == "win32_x64" ]]; then
