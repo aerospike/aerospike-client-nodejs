@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: aerospike/aerospike-client-conformance
-          ref: a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+          ref: 64965257a0170345f405c2f3377ea816248d19f6 # main
           path: conformance-fixtures
 
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
@@ -84,7 +84,7 @@ jobs:
 
       - name: Collect conformance report
         if: ${{ always() }}
-        uses: aerospike/aerospike-client-conformance/.github/actions/collect-conformance-report@a53f3f00e944c194b6a3afe2ba9fa78960123308 # main
+        uses: aerospike/aerospike-client-conformance/.github/actions/collect-conformance-report@64965257a0170345f405c2f3377ea816248d19f6 # main
         with:
           reports-directory: conformance-report
           fixtures-directory: ${{ github.workspace }}/conformance-fixtures
