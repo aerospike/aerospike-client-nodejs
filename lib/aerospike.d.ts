@@ -1229,6 +1229,9 @@ export class Query {
      * Specifies read operations to be executed in a foreground query.
      * 
      * If {@link Query#operate} is called, it will set this property to the operations argument it received.
+     *
+     * Mutually exclusive with {@link Query#selected}: a query that sets both
+     * fails with an {@link AerospikeError} whose code is `ERR_PARAM`.
      */
     public ops?: operations.Operation[];
     /**
@@ -9141,8 +9144,7 @@ export interface ScanOptions {
 
     /**
      * Read operations to be executed in a foreground scan.
-     *
-     * If {@link Scan#operate} is called, it will set this property to the operations argument it received.
+     * See {@link Scan#ops}.
      */
     ops?: operations.Operation[];
 }
@@ -9287,7 +9289,11 @@ export class Scan {
      */
     public udf?: UDF;
     /**
+     * Operations to be executed in the scan.
+     * If {@link Scan#operate} is called, it will set this property to the operations argument it received.
      *
+     * Mutually exclusive with {@link Scan#selected}: a scan that sets both
+     * fails with an {@link AerospikeError} whose code is `ERR_PARAM`.
      */
     public ops?: operations.Operation[];
     /**
@@ -12487,6 +12493,7 @@ export interface QueryOptions {
 
     /**
      * Read operations to be executed in a foreground query.
+     * See {@link Query#ops}.
      */
     ops?: operations.Operation[];
 }

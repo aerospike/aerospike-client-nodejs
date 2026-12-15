@@ -11,6 +11,7 @@ Breaking changes below require a **major** version bump; they are intended to sh
   * `exp.string.regexReplace` takes **`policy` first** for API symmetry with other string modify expressions; **regex flags** and **string policy flags** are both packed on the wire (C client `stage`, CLIENT-4824).
   * `strings.snip(bin, start, end)` now requires the **exclusive end** index (half-open range); the one-argument `snip(bin, start)` form is removed.
   * `strings.substrRange(bin, start, end)` — the third parameter is the **exclusive end** index (not a length).
+  * [CLIENT-4542] A query or scan that sets both bin names (`select`) and operations (`ops`) now fails with `ERR_PARAM` ("Operations and bin names are mutually exclusive.") instead of emitting a warning and ignoring the bin names. This applies to foreground and background queries and scans (`Query#foreach()`, `Query#results()`, `Query#operate()`, `Scan#foreach()`, `Scan#results()`, `Scan#operate()`, and so on). Use one or the other.
   * [AER-6957] CVE-2026-63662: C client 7.6.1 **bounds-checks msgpack deserialization** and **rejects nested list/map (CDT) values deeper than 64** (`MSGPACK_MAX_DEPTH`). This matches the server stored-value bound. Reads and writes of deeper nesting now fail instead of unpacking.
 
 * **New Features**

@@ -4,7 +4,6 @@
 /* global expect */
 /* eslint-disable no-unused-expressions */
 
-import { setTimeout as sleep } from 'timers/promises';
 import {Query} from '../lib/aerospike.js'; 
 import type { Scan, Client, Key, ScanOptions, QueryOptions, AerospikeRecord, AerospikeBins} from '../lib/aerospike.js';
 import {AerospikeError} from '../lib/aerospike.js';
@@ -140,59 +139,48 @@ describe('bin projection', function () {
   // Negative tests
 
   describe('selected bins and ops are mutually exclusive', function() {
-      let warnings = [];
-      const warningHandler = (warning: any) => {
-        warnings.push(warning);
-      };
+    const message = 'Operations and bin names are mutually exclusive.'
 
-      beforeEach(() => {
-        // Listen for warnings
-        process.on('warning', warningHandler);
-      });
+    function expectParamError (promise: Promise<unknown>) {
+      return expect(promise).to.be.rejectedWith(AerospikeError, message)
+        .and.eventually.have.property('code', Aerospike.status.ERR_PARAM)
+    }
 
-      afterEach(() => {
-        process.removeListener('warning', warningHandler);
-        warnings = [];
-      });
-
-    it('raises a warning for queries', async function () {
+    it('rejects a foreground query', function () {
       const args: QueryOptions = {
         ops: [Aerospike.operations.read('a')],
-        select: ["nonexistent_bin"]
+        select: ['a']
       }
       const query: Query = client.query(helper.namespace, helper.set, args)
-      // Make sure the warning goes through
-      await sleep(1000)
-
-      expect(warnings.length).to.equal(1)
-
-      // Bin named "a" should still be returned by ops
-      // i.e it is not filtered out
-      let results = await query.results()
-      for (const record of results) {
-        expect(record.bins).to.have.property('a', 1)
-      }
+      return expectParamError(query.results())
     })
 
-    it('raises a warning for scans', async function () {
-      // TODO this fails possibly because of a client bug. CLIENT-4648
-      this.skip()
-      // const args: ScanOptions = {
-      //   ops: [Aerospike.operations.read('a')],
-      //   select: ["nonexistent_bin"]
-      // }
-      // const scan: Scan = client.scan(helper.namespace, helper.set, args)
-      // // Make sure the warning goes through
-      // await sleep(1000)
+    it('rejects a foreground query when bins are selected after construction', function () {
+      const args: QueryOptions = {
+        ops: [Aerospike.operations.read('a')]
+      }
+      const query: Query = client.query(helper.namespace, helper.set, args)
+      query.select('a')
+      return expectParamError(query.results())
+    })
 
-      // expect(warnings.length).to.equal(1)
+    it('rejects a background query', function () {
+      const query: Query = client.query(helper.namespace, helper.set, { select: ['a'] })
+      return expectParamError(query.operate([Aerospike.operations.write('b', 1)]))
+    })
 
-      // // Bin named "a" should still be returned by ops
-      // // i.e it is not filtered out
-      // let results = await scan.results()
-      // for (const record of results) {
-      //   expect(record.bins).to.have.property('a', 1)
-      // }
+    it('rejects a foreground scan', function () {
+      const args: ScanOptions = {
+        ops: [Aerospike.operations.read('a')],
+        select: ['a']
+      }
+      const scan: Scan = client.scan(helper.namespace, helper.set, args)
+      return expectParamError(scan.results())
+    })
+
+    it('rejects a background scan', function () {
+      const scan: Scan = client.scan(helper.namespace, helper.set, { select: ['a'] })
+      return expectParamError(scan.operate([Aerospike.operations.write('b', 1)]))
     })
   })
 
