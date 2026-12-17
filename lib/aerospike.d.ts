@@ -14562,7 +14562,13 @@ export namespace lists {
          */
         DEFAULT,
         /**
+         * Sort list in descending order. Duplicate values are preserved.
+         * The server does not support combining this flag with {@link DROP_DUPLICATES}.
+         */
+        DESCENDING = 1,
+        /**
          * Drop duplicate values when sorting list.
+         * The server does not support combining this flag with {@link DESCENDING}.
          */
         DROP_DUPLICATES = 2
     }
@@ -17580,7 +17586,7 @@ export namespace exp {
          * Create expression that sorts list.
          *
          * @param bin - List bin or list value expression.
-         * @param order - Sort order flags.
+         * @param order - Sort order flags. See {@link lists.sortFlags}.
          * @param ctx - Optional context path for nested CDT.
          * @return {@link AerospikeExp} (list expression)
          */
