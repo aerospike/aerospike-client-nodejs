@@ -39,9 +39,7 @@ Local<Object> list_enum_values()
 	// as_list_sort_flags
 	Local<Object> sort_flags = Nan::New<Object>();
 	set(sort_flags, "DEFAULT", AS_LIST_SORT_DEFAULT);
-	// TODO: CLIENT-5622 replace the literal with AS_LIST_SORT_DESCENDING once the
-	// C client submodule provides it (CLIENT-5620).
-	set(sort_flags, "DESCENDING", 1);
+	set(sort_flags, "DESCENDING", AS_LIST_SORT_DESCENDING);
 	set(sort_flags, "DROP_DUPLICATES", AS_LIST_SORT_DROP_DUPLICATES);
 
 	// as_list_write_flags
