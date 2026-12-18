@@ -1,5 +1,5 @@
 // *****************************************************************************
-// Copyright 2022-2023 Aerospike, Inc.
+// Copyright 2022-2026 Aerospike, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License")
 // you may not use this file except in compliance with the License.
@@ -789,8 +789,10 @@ describe('Aerospike.exp_operations', function () {
       it('selects "count" list items starting at specified rank', async function () {
         const key: Key = await createRecord({ values: [83, 39, 49, 20, 42, 41, 98] })
 
-        await testNoMatch(key, exp.eq(exp.lists.getByRankRange(exp.binList('values'), exp.int(2), exp.int(2), lists.returnType.VALUE), exp.list([39, 41, 42])))
-        await testMatch(key, exp.eq(exp.lists.getByRankRange(exp.binList('values'), exp.int(2), exp.int(2), lists.returnType.VALUE), exp.list([42, 41])))
+        // The server gives no order for a rank range, so sort the values before comparing.
+        const rankRange = exp.lists.sort(exp.lists.getByRankRange(exp.binList('values'), exp.int(2), exp.int(2), lists.returnType.VALUE), lists.sortFlags.DEFAULT)
+        await testNoMatch(key, exp.eq(rankRange, exp.list([39, 41, 42])))
+        await testMatch(key, exp.eq(rankRange, exp.list([41, 42])))
       })
     })
 
@@ -942,7 +944,7 @@ describe('Aerospike.exp_operations', function () {
           exp.lists.insertItems(exp.binList('list'), exp.binList('list'), exp.int(1)),
           0),
         exp.operations.read(tempBin,
-          exp.lists.sort(exp.binList('list'), 1),
+          exp.lists.sort(exp.binList('list'), lists.sortFlags.DESCENDING),
           0),
         op.read('list')
       ]
@@ -958,7 +960,7 @@ describe('Aerospike.exp_operations', function () {
       const context: cdt.Context = new Context().addListIndex(4)
       const ops: operations.Operation[] = [
         exp.operations.read(tempBin,
-          exp.lists.sort(exp.binList('list'), 1, context),
+          exp.lists.sort(exp.binList('list'), lists.sortFlags.DESCENDING, context),
           0),
         op.read('list')
       ]

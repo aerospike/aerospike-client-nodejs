@@ -1,5 +1,5 @@
 // *****************************************************************************
-// Copyright 2013-2024 Aerospike, Inc.
+// Copyright 2013-2026 Aerospike, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License")
 // you may not use this file except in compliance with the License.
@@ -251,6 +251,102 @@ context('admin commands', function () {
       expect(result).to.have.property('privileges').that.deep.equals([
         new Aerospike.admin.Privilege(Aerospike.privilegeCode.TRUNCATE)
       ])
+    })
+  })
+
+  describe('backup-admin and restore-admin privileges', function () {
+    // Maps each privilege's name to the code the server uses for it
+    const backupRestorePrivileges = [
+      { name: 'BACKUP_ADMIN', code: 5 },
+      { name: 'RESTORE_ADMIN', code: 6 }
+    ] as const
+
+    // Server 8.2.1 disables backup and restore by default and only accepts these privileges when it is started with
+    // --preview backup-restore, so the tests that send them to the server skip if backup and restore are disabled
+    context('on a server with backup and restore enabled', function () {
+      helper.skipUnlessVersion('>= 8.2.1', this)
+
+      before(async function () {
+        // "help" is an undocumented info command. It returns the names of the info commands this node accepts,
+        // separated by semicolons, and needs no permission. The node leaves out the info commands of a preview feature
+        // that is disabled, so it only lists the "backup" and "restore" info commands if it was started with
+        // --preview backup-restore.
+        const results = await client.infoAll('help')
+        const enabled = results.every((result) => {
+          const commands: string[] = Aerospike.info.parse(result.info).help
+          return commands.includes('backup') && commands.includes('restore')
+        })
+        if (!enabled) {
+          this.skip()
+        }
+      })
+
+      beforeEach(async function () {
+        try {
+          await client.dropRole(rolename1)
+          await wait(waitMs)
+        } catch (error: any) {
+          expect(error).to.exist.and.have.property('code', Aerospike.status.INVALID_ROLE)
+        }
+      })
+
+      afterEach(async function () {
+        await client.dropRole(rolename1)
+        await wait(waitMs)
+      })
+
+      backupRestorePrivileges.forEach(({ name, code }) => {
+        it(`creates a role with ${name}`, async function () {
+          await client.createRole(rolename1, [new Aerospike.admin.Privilege(Aerospike.privilegeCode[name])], null)
+          await wait(waitMs)
+          const result: admin.Role = await client.queryRole(rolename1, null)
+          // The server must report the code we expect, not just whatever the constant happens to be
+          expect(result).to.have.property('privileges').that.deep.equals([{ code, namespace: '', set: '' }])
+        })
+
+        it(`grants and revokes ${name}`, async function () {
+          // The server doesn't keep a role without privileges, so the role needs a privilege other than the one under test
+          await client.createRole(rolename1, [new Aerospike.admin.Privilege(Aerospike.privilegeCode.SINDEX_ADMIN)], null)
+          await wait(waitMs)
+
+          await client.grantPrivileges(rolename1, [new Aerospike.admin.Privilege(Aerospike.privilegeCode[name])], null)
+          await wait(waitMs)
+          let result: admin.Role = await client.queryRole(rolename1, null)
+          // The docs don't promise an order for the privileges in a role
+          expect(result).to.have.property('privileges').that.has.deep.members([
+            new Aerospike.admin.Privilege(Aerospike.privilegeCode.SINDEX_ADMIN),
+            { code, namespace: '', set: '' }
+          ])
+
+          await client.revokePrivileges(rolename1, [new Aerospike.admin.Privilege(Aerospike.privilegeCode[name])], null)
+          await wait(waitMs)
+          result = await client.queryRole(rolename1, null)
+          expect(result).to.have.property('privileges').that.deep.equals([
+            new Aerospike.admin.Privilege(Aerospike.privilegeCode.SINDEX_ADMIN)
+          ])
+        })
+      })
+    })
+
+    backupRestorePrivileges.forEach(({ name }) => {
+      const scopes = [
+        { scope: 'namespace', options: { namespace: 'test' } },
+        { scope: 'set', options: { set: 'demo' } }
+      ]
+      scopes.forEach(({ scope, options }) => {
+        // The client rejects this before it reaches the server, so this doesn't depend on the server's version or on the
+        // role existing
+        it(`fails to grant ${name} with a ${scope} scope`, async function () {
+          let error: any
+          try {
+            await client.grantPrivileges(rolename1, [new Aerospike.admin.Privilege(Aerospike.privilegeCode[name], options)], null)
+          } catch (err: any) {
+            error = err
+          }
+          expect(error).to.have.property('code', Aerospike.status.ERR_PARAM)
+          expect(error.message).to.contain('namespace/set scope which is invalid')
+        })
+      })
     })
   })
 

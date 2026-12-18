@@ -43,10 +43,18 @@ const scan = require('../doc/scan')
 const scanParallel = require('../doc/scanParallel')
 const queryInteger = require('../doc/queryInteger')
 const queryEqual = require('../doc/queryEqual')
+const queryTopK = require('../doc/queryTopK')
+const vectorSearch = require('../doc/vectorSearch')
 const secondaryIndex = require('../doc/secondaryIndex')
 const userDefinedFunction = require('../doc/userDefinedFunction')
 const udfModule = require('../doc/udfModule')
 const dynamicConfig = require('../doc/dynamicConfig')
+const addressTranslationIpMap = require('../doc/addressTranslationIpMap')
+const addressTranslationPortMap = require('../doc/addressTranslationPortMap')
+const addressTranslationPassThrough = require('../doc/addressTranslationPassThrough')
+const seedDiscoveryDns = require('../doc/seedDiscoveryDns')
+const seedDiscoveryAwsTags = require('../doc/seedDiscoveryAwsTags')
+const seedDiscoveryCustom = require('../doc/seedDiscoveryCustom')
 const metrics = require('../doc/metrics')
 const mrtCommit = require('../doc/mrtCommit')
 const mrtAbort = require('../doc/mrtAbort')
@@ -158,6 +166,20 @@ const examples = [
     )
   },
   {
+    name: 'QueryTopK',
+    runExample: queryTopK.runExample,
+    fixture: queryCleanup(
+      validation.setupQueryTopK,
+      validation.queryTopKValidate,
+      validation.cleanupQueryTopK
+    )
+  },
+  {
+    name: 'VectorSearch',
+    runExample: vectorSearch.runExample,
+    fixture: validateAndCleanup(validation.vectorSearchValidate, ['vector1', 'vector2', 'vector3'])
+  },
+  {
     name: 'SecondaryIndex',
     runExample: secondaryIndex.runExample,
     fixture: fixture(
@@ -185,6 +207,12 @@ const examples = [
     )
   },
   { name: 'DynamicConfig', runExample: dynamicConfig.runExample, fixture: emptyFixture() },
+  { name: 'AddressTranslationIpMap', runExample: addressTranslationIpMap.runExample, fixture: emptyFixture() },
+  { name: 'AddressTranslationPortMap', runExample: addressTranslationPortMap.runExample, fixture: emptyFixture() },
+  { name: 'AddressTranslationPassThrough', runExample: addressTranslationPassThrough.runExample, fixture: emptyFixture() },
+  { name: 'SeedDiscoveryDns', runExample: seedDiscoveryDns.runExample, fixture: emptyFixture() },
+  { name: 'SeedDiscoveryAwsTags', runExample: seedDiscoveryAwsTags.runExample, fixture: emptyFixture() },
+  { name: 'SeedDiscoveryCustom', runExample: seedDiscoveryCustom.runExample, fixture: emptyFixture() },
   { name: 'Metrics', runExample: metrics.runExample, fixture: emptyFixture() },
   {
     name: 'MrtCommit',

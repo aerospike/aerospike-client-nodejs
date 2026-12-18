@@ -7,7 +7,7 @@ on:
       nodejs-tags:
         type: string
         required: false
-        default: '[["v115", "20"], ["v127", "22"], ["v137", "24"], ["v141", "25"]]'
+        default: '[["v115", "20"], ["v127", "22"], ["v137", "24"], ["v141", "25"], ["v147", "26"]]'
       new_version:
         type: string
         required: true
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-14-large, macos-15-large, SMA2, SMA3, windows-2022]
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-15-large, SMA2, SMA3, windows-2022]
         nodejs-tag: ${{ fromJSON(inputs.nodejs-tags) }}
     runs-on: ${{ matrix.os }}
     steps:

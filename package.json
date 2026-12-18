@@ -1,6 +1,6 @@
 {
   "name": "aerospike",
-  "version": "7.0.1",
+  "version": "8.0.0",
   "description": "Aerospike Client Library",
   "keywords": [
     "aerospike",
@@ -54,22 +54,23 @@
     "gdb": "gdb --args node ./node_modules/mocha/bin/_mocha -R dot -g '#slow' -i"
   },
   "dependencies": {
-    "minimatch": "^10.1.1"
+    "minimatch": "^11.0.10"
   },
   "optionalDependencies": {
-    "@aerospike/prebuild-darwin-arm64": "7.0.0",
-    "@aerospike/prebuild-darwin-x64": "7.0.0",
-    "@aerospike/prebuild-linux-arm64": "7.0.0",
-    "@aerospike/prebuild-linux-x64": "7.0.0",
-    "@aerospike/prebuild-win32-x64": "7.0.0"
+    "@aerospike/prebuild-darwin-arm64": "8.0.0",
+    "@aerospike/prebuild-darwin-x64": "8.0.0",
+    "@aerospike/prebuild-linux-arm64": "8.0.0",
+    "@aerospike/prebuild-linux-x64": "8.0.0",
+    "@aerospike/prebuild-win32-x64": "8.0.0"
   },
   "devDependencies": {
+    "@peculiar/x509": "^3.1.0",
     "@types/chai": "^5.2.3",
     "@types/chai-as-promised": "^8.0.2",
     "@types/dockerode": "^4.0.1",
     "@types/jest": "^30.0.0",
     "@types/mocha": "^10.0.10",
-    "@types/node": "^25.0.3",
+    "@types/node": "^26.6.6",
     "@types/semver": "^7.7.1",
     "@types/tmp": "^0.2.6",
     "@types/yargs": "^17.0.35",
@@ -82,9 +83,10 @@
     "husky": "^9.0.11",
     "mocha": "^11.7.5",
     "mocha-clean": "^1.0.0",
-    "nan": "^2.22.0",
+    "nan": "^2.30.0",
     "node-gyp": "^12.1.0",
     "p-throttle": "^8.1.0",
+    "reflect-metadata": "^0.2.2",
     "standard": "^17.1.0",
     "tmp": "^0.2.4",
     "tsx": "^4.21.0",

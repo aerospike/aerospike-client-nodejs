@@ -238,6 +238,90 @@ async function cleanupQueryEqual (client, args) {
   await support.deleteKeys(client, args, ['queryeq1', 'queryeq2'])
 }
 
+// [userKey, topkname, topkscore, topkgames]
+const TOPK_PLAYERS = [
+  ['topk1', 'carol', 90, 18],
+  ['topk2', 'alice', 75, 30],
+  ['topk3', 'bob', 90, 15],
+  ['topk4', 'dave', 60, 25],
+  ['topk5', 'erin', 75, 21],
+  ['topk6', 'frank', 95, 20],
+  ['topk7', 'grace', 88, 16],
+  ['topk8', 'heidi', 72, 27],
+  ['topk9', 'ivan', 85, 19],
+  ['topk10', 'judy', 95, 12],
+  ['topk11', 'ken', 88, 23],
+  ['topk12', 'liam', 55, 28],
+  ['topk13', 'mia', 81, 17],
+  ['topk14', 'nora', 72, 24],
+  ['topk15', 'oscar', 40, 31],
+  ['topk16', 'paul', 85, 26],
+  ['topk17', 'quinn', 67, 22],
+  ['topk18', 'rita', 79, 14],
+  ['topk19', 'sam', 88, 29],
+  ['topk20', 'tina', 50, 33],
+  ['topk21', 'uma', 73, 11],
+  ['topk22', 'victor', 85, 13],
+  ['topk23', 'wendy', 64, 32],
+  ['topk24', 'xavier', 58, 34],
+  ['topk25', 'yara', 81, 35],
+  ['topk26', 'zoe', 90, 22],
+  ['topk27', 'adam', 70, 36],
+  ['topk28', 'beth', 77, 37],
+  ['topk29', 'chris', 62, 38],
+  ['topk30', 'dana', 86, 39],
+  ['topk31', 'eli', 45, 40],
+  ['topk32', 'fay', 79, 41],
+  ['topk33', 'gus', 53, 42],
+  ['topk34', 'hana', 68, 43],
+  ['topk35', 'igor', 74, 44]
+]
+
+async function setupQueryTopK (client, args) {
+  for (const [userKey, topkname, topkscore, topkgames] of TOPK_PLAYERS) {
+    await support.putBins(client, args, userKey, { topkname, topkscore, topkgames })
+  }
+}
+
+// Re-runs the example's query: judy and frank tie on 95 and judy played fewer
+// games; bob, carol and zoe tie on 90 and bob played fewest, so he is third.
+async function queryTopKValidate (client, args) {
+  const query = client.query(args.namespace, args.set)
+  query.orderBy('topkscore', Aerospike.binDataType.INTEGER, Aerospike.order.DESC)
+  query.thenOrderBy('topkgames', Aerospike.binDataType.INTEGER, Aerospike.order.ASC)
+  query.topK(3)
+  const policy = new Aerospike.QueryPolicy({ filterExpression: Aerospike.exp.binExists('topkscore') })
+  const ranked = (await query.results(policy)).map(record => `${record.bins.topkname} ${record.bins.topkscore}`)
+  const expected = ['judy 95', 'frank 95', 'bob 90']
+  if (JSON.stringify(ranked) !== JSON.stringify(expected)) {
+    throw new Error(`Expected top 3 ${JSON.stringify(expected)}, got ${JSON.stringify(ranked)}`)
+  }
+}
+
+async function cleanupQueryTopK (client, args) {
+  await support.deleteKeys(client, args, TOPK_PLAYERS.map(([userKey]) => userKey))
+}
+
+// The example's embeddings round-trip as vectors, and its query ranks vector1
+// (closest in direction to the query) ahead of vector2; vector3 is orthogonal.
+async function vectorSearchValidate (client, args) {
+  const record = await client.get(support.key(args, 'vector1'))
+  if (!(record.bins.vecembedding instanceof Aerospike.Vector)) {
+    throw new Error(`Expected vecembedding to read back as a Vector, got ${typeof record.bins.vecembedding}`)
+  }
+  const query = client.query(args.namespace, args.set)
+  const similarity = Aerospike.exp.vectorDistance(Aerospike.vectorDistanceMetric.COSINE_SIMILARITY,
+    Aerospike.Vector.ofFloat32([1, 0.1, 0]), Aerospike.exp.binVector('vecembedding'))
+  query.ops = [Aerospike.operations.read('vecname'), Aerospike.exp.operations.read('vecscore', similarity, 0)]
+  query.orderBy('vecscore', Aerospike.binDataType.DOUBLE, Aerospike.order.DESC)
+  query.topK(2)
+  const ranked = (await query.results({ filterExpression: Aerospike.exp.binExists('vecembedding') }))
+    .map(record => record.bins.vecname)
+  if (JSON.stringify(ranked) !== JSON.stringify(['vector1', 'vector2'])) {
+    throw new Error(`Expected ["vector1","vector2"], got ${JSON.stringify(ranked)}`)
+  }
+}
+
 const SINDEX_NAME = 'sindexdemo'
 
 async function setupSecondaryIndex (client, args) {
@@ -402,6 +486,10 @@ module.exports = {
   setupQueryEqual,
   queryEqualValidate,
   cleanupQueryEqual,
+  setupQueryTopK,
+  queryTopKValidate,
+  cleanupQueryTopK,
+  vectorSearchValidate,
   setupSecondaryIndex,
   secondaryIndexValidate,
   cleanupSecondaryIndex,

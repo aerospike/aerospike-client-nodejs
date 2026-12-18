@@ -24,6 +24,10 @@ extern "C" {
 }
 
 #include "log.h"
+#include <vector>
+
+class JsBridge;
+class JsNamedProvider;
 
 #define TYPE_CHECK_REQ(val, type, msg)                                         \
 	if (!val->type())                                                          \
@@ -53,11 +57,31 @@ class AerospikeClient : public Nan::ObjectWrap {
 	static v8::Local<v8::Value> NewInstance(v8::Local<v8::Object> config);
 
 	aerospike *as;
-	LogInfo *log;
+	// Lives as long as the client, so the client can still log after it closes.
+	LogInfo log_info;
+	LogInfo *log = &log_info;
 	uv_async_t asyncEventCb;
 	bool closed = false;
 
 	char *report_dir = NULL;
+
+	// The ip_map array this client allocated from Config#ipMap. The client
+	// frees it after aerospike_destroy(), and never frees as->config.ip_map:
+	// a config file can point that at the C client's own copy, which the C
+	// client frees itself.
+	as_addr_map *ip_map = NULL;
+	uint32_t ip_map_size = 0;
+
+	// Bridges of a JavaScript seed provider and credentials hook. With any,
+	// connect runs on a worker thread, so the JavaScript thread stays free to
+	// answer the C client's first refresh.
+	std::vector<JsBridge *> js_bridges;
+	// Seed provider factories registered by name, which the config file can
+	// select; the client owns them and frees them on the JavaScript thread.
+	std::vector<JsNamedProvider *> js_named;
+	// A connect running on a worker thread, and a close() asked for meanwhile.
+	bool connecting = false;
+	bool close_pending = false;
 	Nan::Persistent<v8::Function> enable_callback;
 	Nan::Persistent<v8::Function> snapshot_callback;
 	Nan::Persistent<v8::Function> node_close_callback;
@@ -103,8 +127,10 @@ class AerospikeClient : public Nan::ObjectWrap {
 	static NAN_METHOD(ExistsAsync);
 	static NAN_METHOD(GetAsync);
 	static NAN_METHOD(GetNodes);
+	static NAN_METHOD(Routing);
 	static NAN_METHOD(GetStats);
 	static NAN_METHOD(HasPendingAsyncCommands);
+	static NAN_METHOD(HasJsBridges);
 	static NAN_METHOD(InfoAny);
 	static NAN_METHOD(InfoForeach);
 	static NAN_METHOD(InfoHost);

@@ -1,5 +1,5 @@
 // *****************************************************************************
-// Copyright 2013-2024 Aerospike, Inc.
+// Copyright 2013-2026 Aerospike, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License")
 // you may not use this file except in compliance with the License.
@@ -26,7 +26,31 @@ import * as Aerospike from '../lib/aerospike.js';
 const status: typeof stat = Aerospike.status
 
 describe('Aerospike.status #noserver', function () {
-  it('AEROSPIKE_TXN_ALREADY_ABORTED', function () {
+  it('AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING', function () {
+    expect(status.AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING).to.equal(-28)
+    expect(status.ERR_ALTERNATE_ADDRESS_MISSING).to.equal(-28)
+    expect(status.getMessage(status.ERR_ALTERNATE_ADDRESS_MISSING)).to.equal('useAlternateAccessAddress is on and a node has no alternate access address.')
+  })
+
+  it('AEROSPIKE_ERR_SEED_DISCOVERY_FAILED', function () {
+    expect(status.AEROSPIKE_ERR_SEED_DISCOVERY_FAILED).to.equal(-27)
+    expect(status.ERR_SEED_DISCOVERY_FAILED).to.equal(-27)
+    expect(status.getMessage(status.ERR_SEED_DISCOVERY_FAILED)).to.equal('The seed provider failed or returned no hosts at connect, and no configured seed host is left.')
+  })
+
+  it('AEROSPIKE_ERR_TRANSLATION_COLLISION', function () {
+    expect(status.AEROSPIKE_ERR_TRANSLATION_COLLISION).to.equal(-26)
+    expect(status.ERR_TRANSLATION_COLLISION).to.equal(-26)
+    expect(status.getMessage(status.ERR_TRANSLATION_COLLISION)).to.equal('A node has no address of its own: each of its addresses is used by another node, or two nodes answer at one host and port.')
+  })
+
+  it('AEROSPIKE_ERR_TRANSLATION_MISS', function () {
+    expect(status.AEROSPIKE_ERR_TRANSLATION_MISS).to.equal(-25)
+    expect(status.ERR_TRANSLATION_MISS).to.equal(-25)
+    expect(status.getMessage(status.ERR_TRANSLATION_MISS)).to.equal('Address translation did not map an advertised address.')
+  })
+
+  it('AEROSPIKE_METRICS_CONFLICT', function () {
     expect(status.AEROSPIKE_METRICS_CONFLICT).to.equal(-20)
     expect(status.METRICS_CONFLICT).to.equal(-20)
     expect(status.getMessage(status.METRICS_CONFLICT)).to.equal('There is a conflict between metrics enable/disable and dynamic configuration metrics.')

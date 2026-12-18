@@ -1,5 +1,5 @@
 // *****************************************************************************
-// Copyright 2013-2024 Aerospike, Inc.
+// Copyright 2013-2026 Aerospike, Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License")
 // you may not use this file except in compliance with the License.
@@ -99,6 +99,19 @@ describe('client.operate() - CDT List operations', function () {
         ]))
         .then(assertResultEql({ list: [1, 1, 2, 3] }))
         .then(cleanup())
+    })
+
+    context('with DESCENDING flag', function () {
+      it('sorts the list in descending order and keeps duplicates', function () {
+        return initState()
+          .then(createRecord({ list: [3, 1, 2, 1] }))
+          .then(operate([
+            lists.sort('list', lists.sortFlags.DESCENDING),
+            ops.read('list')
+          ]))
+          .then(assertResultEql({ list: [3, 2, 1, 1] }))
+          .then(cleanup())
+      })
     })
 
     context('with DROP_DUPLICATES flag', function () {

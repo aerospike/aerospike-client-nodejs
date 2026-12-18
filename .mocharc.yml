@@ -3,6 +3,11 @@ require:
   - mocha-clean
 spec:
   - "test/*.ts"
+  - "test/topk/*.ts"
+  - "test/vector/*.ts"
+  - "test/discovery/*.ts"
+  - "test/tls/*.ts"
+  - "test/exp_conversion/equivalence.ts"
 node-option:
   - "import=tsx"
 parallel: false

@@ -56,17 +56,30 @@
         run: |
           set -e;
           last_tag=$(git describe --tags --abbrev=0)
+          # Release tags are vX.Y.Z. Dev tags are X.Y.Z-dev.N. The bump is
+          # taken from the release tag, so a major after 7.0.1-dev.N starts
+          # 8.0.0-dev.0 instead of another 7.0.1 dev drop.
+          last_release=$(git describe --tags --abbrev=0 --exclude='*-dev*')
           echo "Last version tag is $last_tag"
+          echo "Last release tag is $last_release"
 
-          new_tag=$(node .github/workflows/bump-dev-number-in-version.js "$last_tag" "${BUMP_TYPE}");
+          new_tag=$(node .github/workflows/bump-dev-number-in-version.js "$last_tag" "$last_release" "${BUMP_TYPE}")
+          echo "New dev tag is $new_tag"
 
-          # Update package.json if last tag was a release tag
+          # package.json keeps the release version. A new line (7.0.1 -> 8.0.0)
+          # has to commit that version before the dev tag is created.
           current_release_version=$(npm pkg get version | tr -d '"')
-          next_release_version=$(node .github/workflows/strip_prerelease_part.js $new_tag)
+          next_release_version=$(node .github/workflows/strip_prerelease_part.js "$new_tag")
           if [[ "$current_release_version" != "$next_release_version" ]]; then
-            # Commit the next release version
             # "npm version" can only commit and tag, or neither at all. But we can't disable one or the other
             npm version "${BUMP_TYPE}" --no-git-tag-version
+            bumped=$(npm pkg get version | tr -d '"')
+            if [[ "$bumped" != "$next_release_version" ]]; then
+              echo "npm version produced ${bumped}, expected ${next_release_version}"
+              exit 1
+            fi
+            node scripts/ci/pin-prebuild-optional-deps.js
+            node scripts/ci/sync-prebuild-lock-stubs.js
             git add -u
             git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git config --global user.name "github-actions[bot]"

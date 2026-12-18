@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2018-2023 Aerospike, Inc.
+ * Copyright 2018-2026 Aerospike, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -39,6 +39,7 @@ Local<Object> list_enum_values()
 	// as_list_sort_flags
 	Local<Object> sort_flags = Nan::New<Object>();
 	set(sort_flags, "DEFAULT", AS_LIST_SORT_DEFAULT);
+	set(sort_flags, "DESCENDING", AS_LIST_SORT_DESCENDING);
 	set(sort_flags, "DROP_DUPLICATES", AS_LIST_SORT_DROP_DUPLICATES);
 
 	// as_list_write_flags

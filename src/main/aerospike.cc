@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2013-2023 Aerospike, Inc.
+ * Copyright 2013-2026 Aerospike, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,12 +15,14 @@
  ******************************************************************************/
 
 #include "client.h"
+#include "js_bridge.h"
 #include "enums.h"
 #include "policy.h"
 #include "operations.h"
 #include "expressions.h"
 #include "log.h"
 #include "conversions.h"
+#include "conformance.h"
 
 extern "C" {
 #include <aerospike/as_event.h>
@@ -30,6 +32,7 @@ extern "C" {
 
 #include "transaction.h"
 #include "hyperloglog.h"
+#include "vector.h"
 
 #define export(__name, __value)                                                \
 	Nan::Set(target, Nan::New(__name).ToLocalChecked(), __value)
@@ -141,6 +144,13 @@ NAN_METHOD(transaction)
 /**
  *  aerospike object.
  */
+// Stops the JavaScript seed provider and hook bridges at process exit, so a
+// connect still waiting on one returns before the worker threads are joined.
+NAN_METHOD(stopJsBridges)
+{
+	JsBridge::StopAll();
+}
+
 NAN_MODULE_INIT(Aerospike)
 {
 	Nan::HandleScope scope;
@@ -160,8 +170,17 @@ NAN_MODULE_INIT(Aerospike)
 	NAN_EXPORT(target, release_as_event_loop);
 	NAN_EXPORT(target, ref_as_event_loop);
 	NAN_EXPORT(target, wrapHLL);
+	NAN_EXPORT(target, setVectorClass);
+	NAN_EXPORT(target, vectorEncode);
+	NAN_EXPORT(target, vectorDecode);
+	NAN_EXPORT(target, vectorEncodeFloat16);
+	NAN_EXPORT(target, vectorFloat16Values);
 	NAN_EXPORT(target, unref_as_event_loop);
 	NAN_EXPORT(target, setDefaultLogging);
+	NAN_EXPORT(target, stopJsBridges);
+	// Internal, for the L1 conformance runner only (test/discovery/l1).
+	Nan::Set(target, Nan::New("_conformance").ToLocalChecked(),
+			 Nan::GetFunction(Nan::New<v8::FunctionTemplate>(conformance)).ToLocalChecked());
 
 	// enumerations
 	export("bitwise", bitwise_enum_values());
@@ -191,8 +210,14 @@ NAN_MODULE_INIT(Aerospike)
 	export("subcode", subcode());
 	export("ttl", ttl_enum_values());
 	export("auth", auth_mode_enum_values());
+	export("discoveryDefaults", discovery_defaults());
 	export("batchTypes", batchTypes());
 	export("queryDuration", queryDuration());
+	export("binDataType", binDataType());
+	export("order", order());
+	export("orderByFlags", orderByFlags());
+	export("vectorElementType", vectorElementType());
+	export("vectorDistanceMetric", vectorDistanceMetric());
 	export("privilegeCode", privilegeCode());
 	export("pathModifyFlags", pathModifyFlags());
 	export("pathSelectFlags", pathSelectFlags());

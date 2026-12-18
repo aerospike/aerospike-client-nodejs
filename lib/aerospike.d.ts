@@ -47,7 +47,7 @@ export type AerospikeMapKey = number | string | Buffer;
 /**
  * Represents a basic value in an Aerospike bin.
  */
-export type PartialAerospikeBinValue = null | undefined | boolean | string | number | Double | bigint | Buffer | GeoJSON | Array<PartialAerospikeBinValue> | object;
+export type PartialAerospikeBinValue = null | undefined | boolean | string | number | Double | bigint | Buffer | GeoJSON | Vector | Array<PartialAerospikeBinValue> | object;
 
 /**
  * Bin name - maximum 15 characters.
@@ -864,6 +864,112 @@ export class HyperLogLog {
 }
 
 /**
+ * A vector value: a fixed number of elements of one numeric type, stored in
+ * its own data type (not as a blob) so that the server can compute
+ * {@link exp.vectorDistance | vector distances} on it. Requires server 8.2.1 or later.
+ *
+ * Create one with {@link Vector.ofFloat32} or a sibling factory, and read its
+ * values with {@link Vector.toArray}. Only a `Vector` is stored as a vector: a plain typed array is still stored as a
+ * blob, and a plain array as a list. Reading a vector bin returns a `Vector`.
+ *
+ * A vector can't be stored inside a list or a map; the server rejects it.
+ *
+ * @example
+ * const Aerospike = require('aerospike')
+ *
+ * const embedding = Aerospike.Vector.ofFloat32([0.12, -0.5, 0.33])
+ * await client.put(key, { embedding })
+ */
+export class Vector {
+    /**
+     * Creates a vector from its serialized bytes, as returned by {@link Vector.toBytes}.
+     *
+     * @param bytes - The serialized vector, header included.
+     * @throws {TypeError} If `bytes` is not a Buffer.
+     * @throws {AerospikeError} With code <code>ERR_PARAM</code> if `bytes` is not a valid vector.
+     */
+    public constructor(bytes: Buffer);
+    /**
+     * Creates a vector of half-precision (16-bit) floats from numbers. Each number is
+     * rounded to 32 bits (as by `Math.fround`), then to the nearest half-precision value,
+     * ties to even. Half precision holds about three significant digits and magnitudes up
+     * to 65,504; smaller magnitudes lose precision or become zero. Every typed array is read
+     * as numbers, a `Uint16Array` included; for raw bit patterns, use {@link Vector.ofFloat16Bits}.
+     *
+     * @param values - From 1 to 131,072 numbers.
+     * @throws {TypeError} If `values` is not an array or a typed array of numbers.
+     * @throws {AerospikeError} With code <code>ERR_PARAM</code> if `values` is empty or too
+     * long, or holds a value that isn't finite as half precision: NaN, an infinity, or a
+     * magnitude of 65,520 or more.
+     *
+     * @example
+     * const vector = Aerospike.Vector.ofFloat16([0.5, -1.25, 3.0])
+     * vector.toArray() // [0.5, -1.25, 3]
+     */
+    public static ofFloat16(values: Float32Array | Float64Array | ArrayLike<number>): Vector;
+    /**
+     * Creates a vector of half-precision floats from their raw IEEE 754 bit patterns, for
+     * exact interchange of existing half-precision data. NaN and infinite bit patterns
+     * fail with a parameter error. To create one from numbers, use {@link Vector.ofFloat16}.
+     *
+     * @param bits - From 1 to 131,072 bit patterns, each an integer from 0 to 65,535.
+     * @throws {TypeError} If `bits` is not an array or a typed array of numbers.
+     * @throws {AerospikeError} With code <code>ERR_PARAM</code> if `bits` is empty, too long, or holds a value that isn't an integer from 0 to 65,535, or the bit pattern of NaN or an infinity.
+     */
+    public static ofFloat16Bits(bits: Uint16Array | ArrayLike<number>): Vector;
+    /**
+     * Creates a vector of 32-bit signed integers.
+     *
+     * @param elements - From 1 to 65,536 integers.
+     * @throws {TypeError} If `elements` is not an array or a typed array of numbers.
+     * @throws {AerospikeError} With code <code>ERR_PARAM</code> if `elements` is empty, too long, or holds a value that isn't a 32-bit integer.
+     */
+    public static ofInt32(elements: Int32Array | ArrayLike<number>): Vector;
+    /**
+     * Creates a vector of 32-bit floats. Values are rounded to 32-bit precision.
+     * NaN and infinite elements fail with a parameter error, including values too
+     * large for 32 bits (beyond about ±3.4e38), which round to infinity.
+     *
+     * @param elements - From 1 to 65,536 numbers.
+     * @throws {TypeError} If `elements` is not an array or a typed array of numbers.
+     * @throws {AerospikeError} With code <code>ERR_PARAM</code> if `elements` is empty, too long, or holds NaN or an infinity after rounding to 32 bits.
+     */
+    public static ofFloat32(elements: Float32Array | ArrayLike<number>): Vector;
+    /**
+     * Creates a vector of 64-bit floats. NaN and infinite elements fail with a
+     * parameter error.
+     *
+     * @param elements - From 1 to 32,768 numbers.
+     * @throws {TypeError} If `elements` is not an array or a typed array of numbers.
+     * @throws {AerospikeError} With code <code>ERR_PARAM</code> if `elements` is empty, too long, or holds NaN or an infinity.
+     */
+    public static ofFloat64(elements: Float64Array | ArrayLike<number>): Vector;
+    /**
+     * The element type.
+     */
+    public get elementType(): vectorElementType;
+    /**
+     * The number of elements.
+     */
+    public get dimensions(): number;
+    /**
+     * Returns the elements as numbers, for every element type. `FLOAT16` elements are
+     * converted from half precision; every half-precision value is exact as a number.
+     */
+    public toArray(): number[];
+    /**
+     * Returns a copy of the elements: a `Uint16Array` of raw bit patterns for
+     * `FLOAT16`, otherwise an `Int32Array`, `Float32Array` or `Float64Array`.
+     * Use {@link Vector.toArray} for the elements as numbers.
+     */
+    public elements(): Uint16Array | Int32Array | Float32Array | Float64Array;
+    /**
+     * Returns a copy of the serialized vector, header included.
+     */
+    public toBytes(): Buffer;
+}
+
+/**
  * In the Aerospike database, each record (similar to a row in a relational database) stores
  * data using one or more bins (like columns in a relational database). The major difference
  * between bins and RDBMS columns is that you don't need to define a schema. Each record can
@@ -1123,6 +1229,9 @@ export class Query {
      * Specifies read operations to be executed in a foreground query.
      * 
      * If {@link Query#operate} is called, it will set this property to the operations argument it received.
+     *
+     * Mutually exclusive with {@link Query#selected}: a query that sets both
+     * fails with an {@link AerospikeError} whose code is `ERR_PARAM`.
      */
     public ops?: operations.Operation[];
     /**
@@ -1253,6 +1362,24 @@ export class Query {
      */
     public queryState?: number[];
     /**
+     * Order keys of a Top-K query, in order of precedence: the first entry is the main
+     * order key, the second breaks ties on the first.
+     *
+     * At most two entries are allowed. Each entry's <code>bin</code> must be a bin name of
+     * at most 15 characters and, if the query selects bins, one of them.
+     *
+     * Set the order keys with {@link Query#orderBy} and {@link Query#thenOrderBy}. The order
+     * keys are checked when the query runs, before anything is sent: an invalid entry fails
+     * with a parameter error, like any other invalid query setting.
+     */
+    public readonly orderByKeys: OrderByKey[];
+    /**
+     * Number of records a Top-K query returns.
+     *
+     * Use {@link Query#topK} to set the limit.
+     */
+    public readonly topKLimit?: number;
+    /**
      * Construct a Query instance.
      *
      * @param client - A client instance.
@@ -1294,6 +1421,127 @@ export class Query {
      * @param digest - Start from this digest if it is specified.
      */
     public partitions(begin: number, count: number, digest?: Buffer | null): void;
+    /**
+     * Sets the first order key of a Top-K query.
+     *
+     * A Top-K query returns only the {@link Query#topK|k} best records, ranked by up to two
+     * order keys. Calling <code>orderBy</code> again replaces both order keys and keeps k.
+     *
+     * Requires server 8.2.1 or later on every node in the cluster. If any node is older, the
+     * query fails with a parameter error before anything is sent.
+     *
+     * Top-K works when the query runs with {@link Query#foreach} or {@link Query#results}.
+     * It fails with a parameter error when the query runs with {@link Query#apply},
+     * {@link Query#background} or {@link Query#operate}; when {@link Query#paginate},
+     * {@link Query#maxRecords} or {@link Query#nobins} is set; or when the query selects
+     * bins and the order key isn't one of them.
+     *
+     * Records arrive only after the query has checked every matching record, not as they're
+     * found. For queries over many records, raise the query policy's <code>socketTimeout</code>,
+     * or set it to 0, and let <code>totalTimeout</code> bound the query. A Top-K query that
+     * passes its <code>socketTimeout</code> or <code>totalTimeout</code> fails with
+     * {@link statusNamespace.ERR_TIMEOUT|ERR_TIMEOUT} (9) and is not retried, whatever
+     * <code>maxRetries</code> is, since a retry would only run the scan again. A query that
+     * isn't a Top-K query still retries a socket timeout within <code>maxRetries</code>, until
+     * <code>totalTimeout</code> passes.
+     *
+     * Records whose order key is missing, or holds a value of a different type than declared,
+     * rank last and still count toward k. Records that tie on every order key rank by digest,
+     * lowest first. For a DOUBLE key, NaN ranks above every other value, and -0.0 equals 0.0.
+     *
+     * If a projection operation fails on a record, such as a list operation on a bin that isn't
+     * a list, the record is left out of the results, as in a query without Top-K, and doesn't
+     * count toward k. A query with more than 32,768 operations is rejected with
+     * {@link statusNamespace.ERR_REQUEST_INVALID|ERR_REQUEST_INVALID} (4).
+     *
+     * The server can also end a Top-K query, and the client doesn't retry either error; run the
+     * query again yourself, for example later and with backoff:
+     * - A query that runs longer than the server's <code>query-max-run-time-ms</code> setting
+     *   fails with {@link statusNamespace.ERR_QUERY_TIMEOUT|ERR_QUERY_TIMEOUT} (212), and returns
+     *   no partial result.
+     * - A node already running its limit of Top-K queries refuses a new one with
+     *   {@link statusNamespace.ERR_FAIL_FORBIDDEN|ERR_FAIL_FORBIDDEN} (22). Set the policy's
+     *   {@link BasePolicy#errorDetailVerbosity|errorDetailVerbosity} to
+     *   {@link errorDetailVerbosityNamespace.MESSAGE|MESSAGE} to get the server's reason in the
+     *   error message.
+     *
+     * @param bin - Name of the bin to order by, as it appears in the returned record. At most
+     * 15 characters.
+     * @param type - Type of the bin's value.
+     * @param direction - Sort direction.
+     * @param flags - Comparison flags; a combination of {@link orderByFlags}. Defaults to
+     * {@link orderByFlags.DEFAULT}. {@link orderByFlags.CASE_INSENSITIVE} is only valid when
+     * <code>type</code> is {@link binDataType.STRING}; any other combination fails with a
+     * parameter error when the query runs.
+     *
+     * Invalid settings, such as a bin name longer than 15 characters or containing NUL, or an
+     * unknown type, direction or flags, fail with a parameter error when the query runs.
+     *
+     * @example <caption>Return the 10 records with the highest score</caption>
+     *
+     * const Aerospike = require('aerospike')
+     *
+     * Aerospike.connect().then(async client => {
+     *   const query = client.query('test', 'demo')
+     *   query.orderBy('score', Aerospike.binDataType.INTEGER, Aerospike.order.DESC)
+     *   query.topK(10)
+     *   const records = await query.results()
+     *   records.forEach(record => console.info(record.bins.score))
+     *   client.close()
+     * })
+     */
+    public orderBy(bin: string, type: binDataType, direction: order, flags?: orderByFlags): void;
+    /**
+     * Adds an order key to a Top-K query, after the first key already set.
+     *
+     * The second order key ranks records that tie on the first. Call {@link Query#orderBy}
+     * first: if <code>thenOrderBy</code> comes first, the query fails with a parameter error
+     * when it runs, even if {@link Query#orderBy} is called later. {@link Query#orderBy}
+     * again removes this key. A query can have at most two order keys;
+     * a third fails with a parameter error when the query runs. As with
+     * {@link Query#orderBy}, if the query selects bins, the order key must be one of them.
+     *
+     * @param bin - Name of the bin to order by, as it appears in the returned record. At
+     * most 15 characters.
+     * @param type - Type of the bin's value.
+     * @param direction - Sort direction.
+     * @param flags - Comparison flags; a combination of {@link orderByFlags}. Defaults to
+     * {@link orderByFlags.DEFAULT}. {@link orderByFlags.CASE_INSENSITIVE} is only valid when
+     * <code>type</code> is {@link binDataType.STRING}; any other combination fails with a
+     * parameter error when the query runs.
+     */
+    public thenOrderBy(bin: string, type: binDataType, direction: order, flags?: orderByFlags): void;
+    /**
+     * Sets the number of records a Top-K query returns.
+     *
+     * k must be from 1 to 1,000, and requires an order key set with {@link Query#orderBy}.
+     * An out-of-range k fails with a parameter error when the query runs. Calling
+     * <code>topK</code> again replaces k.
+     *
+     * While it merges the nodes' results, the client keeps about k records in memory, each
+     * with the bins the query returns. For records with large bins, such as vectors, rank with
+     * only the order bins selected, then read the winners with {@link Client#batchRead}.
+     * <code>batchRead</code> doesn't sort: it returns records in the order of the keys
+     * passed, so pass the keys in the order the Top-K query returned them.
+     *
+     * Each node replies only after scanning all its matching records, and the results arrive
+     * only after every node has replied. Give the query a generous <code>socketTimeout</code>:
+     * a node that times out is retried and scans again from the start. Bound the whole query
+     * with <code>totalTimeout</code>; {@link RecordStream#abort} ends the stream for the
+     * application but doesn't stop the nodes' work.
+     *
+     * @param k - Number of records to return, from 1 to 1,000.
+     *
+     * @example <caption>Rank on the order bin only, then read the winners' records</caption>
+     *
+     * const query = client.query('test', 'products')
+     * query.select('score')
+     * query.orderBy('score', Aerospike.binDataType.INTEGER, Aerospike.order.DESC)
+     * query.topK(100)
+     * const top = await query.results({ socketTimeout: 0, totalTimeout: 30000 })
+     * const records = await client.batchRead(top.map(r => ({ key: r.key, readAllBins: true })))
+     */
+    public topK(k: number): void;
     /**
      * Specify the names of bins to be selected by the query.
      *
@@ -4328,6 +4576,8 @@ export class Client extends EventEmitter {
      * a Promise resolving to the connected client.
      *
      * @throws {AerospikeError} if event loop resources have already been released.
+     * @throws {AerospikeError} if the client is closed. A closed client can't connect
+     * again; create a new client. After a failed connect, the same client can retry.
      *
      * @see {@link Config#connTimeoutMs} - Initial host connection timeout in milliseconds.
      * @see {@link connect} - Initial host connection timeout in milliseconds.
@@ -7596,6 +7846,8 @@ export class Client extends EventEmitter {
  * settings.
  *
  * @throws {TypeError} If invalid config values are passed.
+ * @throws {AerospikeError} With code ERR_CLIENT if the ipMap, discovery or
+ * translation settings are invalid.
  *
  * @example
  *
@@ -7720,6 +7972,84 @@ export class Config {
      * const client = await Aerospike.connect({ hosts })
      */
     public hosts: Host[] | string;
+    /**
+     * Map of host addresses the server reports to the addresses the client
+     * should use instead. Applies to configured seed hosts (and those added
+     * with {@link Client#addSeedHost}) and to peer node addresses; seeds found
+     * by a {@link Config#discovery} provider are used as they are.
+     *
+     * Only the host is replaced; the port stays the same. Keys must match the
+     * address exactly as the server reports it. An address with no entry is
+     * used as it is, unless <code>translation.onMiss</code> is
+     * <code>'strict'</code>, which skips that node. The same map can be set
+     * as <code>translation.staticMap</code> with
+     * <code>translation.provider: 'static-map'</code>; set one or the other.
+     * It is ignored while <code>translation.provider</code> is
+     * <code>'port-map'</code> or <code>'pass-through'</code>.
+     *
+     * Throws an {@link AerospikeError} with code {@link status.ERR_CLIENT}
+     * when the client is created if it is not an object of non-empty strings.
+     *
+     * @example
+     *
+     * const config = {
+     *   hosts: '10.0.0.5:3000',
+     *   ipMap: { '10.0.0.5': 'gw.example.com' }
+     * }
+     */
+    public ipMap?: Record<string, string>;
+    /**
+     * Where the client finds its seed hosts, in addition to or instead of
+     * <code>hosts</code>. With <code>provider: 'dns'</code> the client
+     * resolves DNS names to seed hosts, and with <code>provider: 'aws-tags'</code>
+     * it lists EC2 instances by tag; it does so at connect and refreshes them.
+     * With either provider and no <code>hosts</code>, there is no
+     * <code>localhost</code> default. If discovery fails or returns no hosts
+     * at connect and no seed host is left, connect fails with
+     * {@link status.ERR_SEED_DISCOVERY_FAILED}. See {@link DiscoveryConfig}.
+     *
+     * @example
+     *
+     * const config = {
+     *   discovery: {
+     *     provider: 'dns',
+     *     dns: { names: ['_aerospike._tcp.example.com'], recordType: 'SRV' }
+     *   }
+     * }
+     */
+    public discovery?: DiscoveryConfig;
+    /**
+     * How the client translates the addresses that nodes advertise into
+     * addresses it can reach. <code>'port-map'</code> and
+     * <code>'pass-through'</code> apply to peer addresses, never to
+     * configured seed hosts, and while one of them is set <code>ipMap</code>
+     * is ignored (the client logs a warning at connect).
+     *
+     * A node skipped by a <code>'strict'</code> miss is logged at warning
+     * level and checked again on every tend. No address is used for more than
+     * one node: a peer address that another node also has after translation
+     * (hostnames compared case-insensitively, nothing resolved), or that
+     * answers as a node the client already knows, is skipped and the peer
+     * tries its next address. A peer left with no address of its own is not
+     * added; it is logged as a warning and tried again on every tend, and a
+     * node the client already uses is kept. A seed whose advertised addresses
+     * all miss is not used either: it is logged as a warning on every seed
+     * attempt and the next seed is tried. Connect fails with
+     * {@link status.ERR_TRANSLATION_MISS} or
+     * {@link status.ERR_TRANSLATION_COLLISION} only when that error is the
+     * reason no usable node is left. See {@link TranslationConfig}.
+     *
+     * @example
+     *
+     * const config = {
+     *   translation: {
+     *     provider: 'port-map',
+     *     portMap: { '10.0.0.1:3000': 'gw.example.com:31001' },
+     *     onMiss: 'strict'
+     *   }
+     * }
+     */
+    public translation?: TranslationConfig;
 
     /**
      * Configuration for logging done by the client.
@@ -7749,7 +8079,11 @@ export class Config {
      */
     public log?: Log;
     /**
-     * Node login timeout in milliseconds.
+     * Node login timeout in milliseconds. A new peer's login also ends within {@link Config#tenderInterval}, so a
+     * peer whose login takes longer, such as a slow LDAP login, can't join, and
+     * connect fails when that leaves only the seed node. Raise
+     * <code>tenderInterval</code> for such a cluster. Seeds keep the full
+     * <code>loginTimeoutMs</code>.
      *
      * @type {number}
      * @default 5000
@@ -7974,7 +8308,8 @@ export class Config {
     public sharedMemory?: SharedMemory;
 
     /**
-     * Polling interval in milliseconds for cluster tender.
+     * Polling interval in milliseconds for cluster tender. There is no
+     * minimum; a shorter interval finds cluster changes sooner.
      *
      * @default 1000
      */
@@ -8809,8 +9144,7 @@ export interface ScanOptions {
 
     /**
      * Read operations to be executed in a foreground scan.
-     *
-     * If {@link Scan#operate} is called, it will set this property to the operations argument it received.
+     * See {@link Scan#ops}.
      */
     ops?: operations.Operation[];
 }
@@ -8955,7 +9289,11 @@ export class Scan {
      */
     public udf?: UDF;
     /**
+     * Operations to be executed in the scan.
+     * If {@link Scan#operate} is called, it will set this property to the operations argument it received.
      *
+     * Mutually exclusive with {@link Scan#selected}: a scan that sets both
+     * fails with an {@link AerospikeError} whose code is `ERR_PARAM`.
      */
     public ops?: operations.Operation[];
     /**
@@ -9468,6 +9806,45 @@ export function connect(callback: TypedCallback<Client>): Client;
  * @param callback - The function to call, once the client is connected to the cluster successfully.
  */
 export function connect(config: ConfigOptions, callback: TypedCallback<Client>): Client;
+/**
+ * Registers a JavaScript seed provider factory under a name, so the YAML
+ * config file ({@link ConfigOptions.configProvider}) can select it with
+ * <code>static.client.discovery.provider: &lt;name&gt;</code>, as the Java
+ * client's <code>ClientPolicy.registerSeedCandidateProvider()</code>.
+ *
+ * When a client created afterwards on the main thread reads a config file that
+ * names it, the client calls <code>factory(options)</code> once, while it is
+ * created, with every other key of the file's
+ * <code>static.client.discovery</code> block (the discovery settings
+ * included), and uses the provider it returns as
+ * {@link DiscoveryConfig.provider}: the same checks apply, every refresh runs
+ * on the client's discovery thread, connect waits at most the refresh timeout
+ * for the first one, and the provider's <code>close()</code> runs after
+ * {@link Client#close}. It needs <code>execution_mode: thread</code>; in tend
+ * mode connect fails with {@link status.ERR_PARAM}. The factory must return
+ * the provider, not a Promise. A factory error is logged, as any error in the
+ * config file, and the client keeps the provider set in code. A reloaded file
+ * never builds a provider again.
+ *
+ * @param name - The name the config file uses: a non-empty string, not a
+ * built-in name (<code>static</code>, <code>dns</code>, <code>aws-tags</code>)
+ * and not already registered.
+ * @param factory - Builds the provider from the options.
+ * @throws {@link AerospikeError} For an invalid or taken name or a factory
+ * that isn't a function.
+ *
+ * @example
+ *
+ * Aerospike.registerSeedProvider('inventory', options => new InventoryProvider(options.url))
+ * // aerospike.yml:
+ * //   static:
+ * //     client:
+ * //       discovery:
+ * //         provider: inventory
+ * //         url: https://inventory.example.com
+ * const client = await Aerospike.connect({ configProvider: { path: 'aerospike.yml' } })
+ */
+export function registerSeedProvider(name: string, factory: (options: Record<string, any>) => SeedCandidateProvider): void;
 /**
  * Sets the global, default log level and destination. The default log settings
  * are used for all new client instances, unless different log settings are
@@ -10275,6 +10652,84 @@ export interface ConfigOptions {
      * const client = await Aerospike.connect({ hosts })
      */
     hosts?: Host[] | string;
+    /**
+     * Map of host addresses the server reports to the addresses the client
+     * should use instead. Applies to configured seed hosts (and those added
+     * with {@link Client#addSeedHost}) and to peer node addresses; seeds found
+     * by a {@link Config#discovery} provider are used as they are.
+     *
+     * Only the host is replaced; the port stays the same. Keys must match the
+     * address exactly as the server reports it. An address with no entry is
+     * used as it is, unless <code>translation.onMiss</code> is
+     * <code>'strict'</code>, which skips that node. The same map can be set
+     * as <code>translation.staticMap</code> with
+     * <code>translation.provider: 'static-map'</code>; set one or the other.
+     * It is ignored while <code>translation.provider</code> is
+     * <code>'port-map'</code> or <code>'pass-through'</code>.
+     *
+     * Throws an {@link AerospikeError} with code {@link status.ERR_CLIENT}
+     * when the client is created if it is not an object of non-empty strings.
+     *
+     * @example
+     *
+     * const config = {
+     *   hosts: '10.0.0.5:3000',
+     *   ipMap: { '10.0.0.5': 'gw.example.com' }
+     * }
+     */
+    ipMap?: Record<string, string>;
+    /**
+     * Where the client finds its seed hosts, in addition to or instead of
+     * <code>hosts</code>. With <code>provider: 'dns'</code> the client
+     * resolves DNS names to seed hosts, and with <code>provider: 'aws-tags'</code>
+     * it lists EC2 instances by tag; it does so at connect and refreshes them.
+     * With either provider and no <code>hosts</code>, there is no
+     * <code>localhost</code> default. If discovery fails or returns no hosts
+     * at connect and no seed host is left, connect fails with
+     * {@link status.ERR_SEED_DISCOVERY_FAILED}. See {@link DiscoveryConfig}.
+     *
+     * @example
+     *
+     * const config = {
+     *   discovery: {
+     *     provider: 'dns',
+     *     dns: { names: ['_aerospike._tcp.example.com'], recordType: 'SRV' }
+     *   }
+     * }
+     */
+    discovery?: DiscoveryConfig;
+    /**
+     * How the client translates the addresses that nodes advertise into
+     * addresses it can reach. <code>'port-map'</code> and
+     * <code>'pass-through'</code> apply to peer addresses, never to
+     * configured seed hosts, and while one of them is set <code>ipMap</code>
+     * is ignored (the client logs a warning at connect).
+     *
+     * A node skipped by a <code>'strict'</code> miss is logged at warning
+     * level and checked again on every tend. No address is used for more than
+     * one node: a peer address that another node also has after translation
+     * (hostnames compared case-insensitively, nothing resolved), or that
+     * answers as a node the client already knows, is skipped and the peer
+     * tries its next address. A peer left with no address of its own is not
+     * added; it is logged as a warning and tried again on every tend, and a
+     * node the client already uses is kept. A seed whose advertised addresses
+     * all miss is not used either: it is logged as a warning on every seed
+     * attempt and the next seed is tried. Connect fails with
+     * {@link status.ERR_TRANSLATION_MISS} or
+     * {@link status.ERR_TRANSLATION_COLLISION} only when that error is the
+     * reason no usable node is left. See {@link TranslationConfig}.
+     *
+     * @example
+     *
+     * const config = {
+     *   translation: {
+     *     provider: 'port-map',
+     *     portMap: { '10.0.0.1:3000': 'gw.example.com:31001' },
+     *     onMiss: 'strict'
+     *   }
+     * }
+     */
+    translation?: TranslationConfig;
 
     /**
      * Configuration for logging done by the client.
@@ -10304,7 +10759,11 @@ export interface ConfigOptions {
      */
     log?: Log;
     /**
-     * Node login timeout in milliseconds.
+     * Node login timeout in milliseconds. A new peer's login also ends within {@link Config#tenderInterval}, so a
+     * peer whose login takes longer, such as a slow LDAP login, can't join, and
+     * connect fails when that leaves only the seed node. Raise
+     * <code>tenderInterval</code> for such a cluster. Seeds keep the full
+     * <code>loginTimeoutMs</code>.
      *
      * @type {number}
      * @default 5000
@@ -10529,7 +10988,8 @@ export interface ConfigOptions {
     sharedMemory?: SharedMemory;
 
     /**
-     * Polling interval in milliseconds for cluster tender.
+     * Polling interval in milliseconds for cluster tender. There is no
+     * minimum; a shorter interval finds cluster changes sooner.
      *
      * @default 1000
      */
@@ -10546,6 +11006,14 @@ export interface ConfigOptions {
      * Whether the client should use the server's
      * <code>alternate-access-address</code> instead of the
      * <code>access-address</code>.
+     *
+     * When on, every node must have an <code>alternate-access-address</code>.
+     * A node without one is logged at warning level and skipped: a seed is
+     * not used, and a peer is not added and is logged again on every tend.
+     * Connect fails with {@link status.ERR_ALTERNATE_ADDRESS_MISSING} if no
+     * seed is usable, or if the seed is the only node connected because a
+     * peer that answered has none. A peer that the seed's alternate peers
+     * list leaves out does not fail connect.
      *
      * @default false
      *
@@ -10620,6 +11088,483 @@ export interface ConfigOptions {
  *   })
  *   .catch(console.error)
  */
+/**
+ * Options for the DNS seed provider, {@link DiscoveryConfig#dns}.
+ */
+export interface DnsDiscoveryConfig {
+    /**
+     * DNS names to resolve, queried in order as absolute names. Required.
+     * Names that differ only in case or in a trailing dot are duplicates.
+     */
+    names: string[];
+    /**
+     * <code>'A'</code> for A and AAAA records, or <code>'SRV'</code>, which
+     * also gives each host its port. Either case is accepted.
+     *
+     * @default 'A'
+     */
+    recordType?: 'A' | 'SRV' | 'a' | 'srv' | null;
+    /**
+     * Port of the hosts resolved from A and AAAA records.
+     *
+     * @default 3000
+     */
+    port?: number | null;
+    /**
+     * TLS name set on every discovered host.
+     */
+    tlsName?: string | null;
+    /**
+     * Time in milliseconds for one whole refresh, across every name and
+     * resolver. It must not exceed <code>refreshTimeoutMs</code> (thread mode)
+     * or <code>tendRefreshDeadlineMs</code> (tend mode).
+     *
+     * @default 2000 in thread mode, 80 in tend mode
+     */
+    timeoutMs?: number | null;
+    /**
+     * Resolver IP addresses, each with an optional port, for example
+     * <code>'10.0.0.2'</code> or <code>'[2001:db8::1]:53'</code>. By default
+     * the system resolvers are used.
+     */
+    servers?: string[] | null;
+}
+
+/**
+ * An EC2 <code>DescribeInstances</code> filter, {@link AwsDiscoveryConfig#filters}.
+ */
+export interface AwsDiscoveryFilter {
+    /**
+     * Filter name, for example <code>'tag:aerospike-cluster'</code>. It must
+     * not be <code>'instance-state-name'</code>: only running instances are used.
+     */
+    name: string;
+    /**
+     * One or more values.
+     */
+    values: string[];
+}
+
+/**
+ * Options for the aws-tags seed provider, {@link DiscoveryConfig#aws}. It
+ * runs only in thread mode.
+ *
+ * Each refresh is one EC2 <code>DescribeInstances</code> call with the
+ * filters, for running instances only, in the given region of the account the
+ * credentials belong to. The only permission it needs is
+ * <code>ec2:DescribeInstances</code> on resource <code>*</code>. It doesn't
+ * reach instances in other accounts, such as an Aerospike Cloud cluster.
+ *
+ * Credentials come from the static keys when set, otherwise from the
+ * standard AWS chain: environment variables, the shared credentials file,
+ * EKS web identity (IRSA), ECS and EKS Pod Identity, and EC2 instance
+ * metadata (IMDSv2). SSO, <code>credential_process</code> and assume-role
+ * profiles are not supported.
+ */
+export interface AwsDiscoveryConfig {
+    /**
+     * AWS region, for example <code>'us-east-1'</code>. Required.
+     */
+    region: string;
+    /**
+     * Filters selecting the cluster's instances. At least one is required.
+     */
+    filters: AwsDiscoveryFilter[];
+    /**
+     * Which instance address becomes the seed host.
+     *
+     * @default 'privateIp'
+     */
+    addressField?: 'privateIp' | 'publicIp' | 'privateDns' | 'publicDns' | null;
+    /**
+     * Port of the seed hosts.
+     *
+     * @default 3000
+     */
+    port?: number | null;
+    /**
+     * TLS name set on every discovered host.
+     */
+    tlsName?: string | null;
+    /**
+     * Time in milliseconds for one whole refresh. It must not exceed
+     * <code>refreshTimeoutMs</code>.
+     *
+     * @default 5000
+     */
+    timeoutMs?: number | null;
+    /**
+     * EC2 endpoint URL: http or https, with a host and an optional port and
+     * path, and no query, fragment or user info. By default
+     * <code>https://ec2.&lt;region&gt;.amazonaws.com</code>.
+     */
+    endpoint?: string | null;
+    /**
+     * File of PEM CA certificates for the AWS endpoints (EC2, and STS for web
+     * identity credentials). By default the OpenSSL default paths are used,
+     * which honour <code>SSL_CERT_FILE</code> and <code>SSL_CERT_DIR</code>,
+     * plus the usual system bundle on Linux. On Windows those defaults are not
+     * the system certificate store, so set <code>caFile</code> (or
+     * <code>SSL_CERT_FILE</code>) there. It must be a readable file.
+     */
+    caFile?: string | null;
+    /**
+     * Directory of hashed CA certificates for the AWS endpoints, with or
+     * instead of <code>caFile</code>.
+     */
+    caPath?: string | null;
+    /**
+     * Static access key ID, letters and digits. Set together with
+     * <code>secretAccessKey</code>.
+     */
+    accessKeyId?: string | null;
+    /**
+     * Static secret access key, visible ASCII characters. Set together with
+     * <code>accessKeyId</code>. The client never logs it and removes it from
+     * any error message.
+     */
+    secretAccessKey?: string | null;
+    /**
+     * Session token for temporary static credentials, visible ASCII
+     * characters.
+     */
+    sessionToken?: string | null;
+    /**
+     * Supplies the AWS credentials instead of the standard credential chain,
+     * for sources the chain doesn't cover (SSO, <code>credential_process</code>,
+     * role profiles, cross-account roles); it may call the AWS SDK. Can't be
+     * combined with static keys.
+     *
+     * Called on the JavaScript thread when the client needs credentials, with
+     * the time left of the refresh. Credentials with an expiration are cached
+     * until five minutes before it; without one, for the life of the client.
+     * A throw, a rejection, invalid credentials or no answer within
+     * <code>timeoutMs</code> fails that refresh; messages never contain the
+     * secret.
+     */
+    credentialsHook?: AwsCredentialsHook | null;
+}
+
+/**
+ * AWS credentials returned by an {@link AwsCredentialsHook}.
+ */
+export interface AwsCredentials {
+    /** Access key id, letters and digits. */
+    accessKeyId: string;
+    /** Secret access key, visible ASCII characters. */
+    secretAccessKey: string;
+    /** Session token of temporary credentials. */
+    sessionToken?: string | null;
+    /**
+     * Expiration, as a Date (what the AWS SDK returns) or milliseconds since
+     * the epoch; 0 or missing for none.
+     */
+    expiration?: Date | number | null;
+}
+
+/**
+ * {@link AwsDiscoveryConfig#credentialsHook}: returns credentials, or a
+ * Promise of them. <code>timeoutMs</code> is the time left of the refresh.
+ */
+export type AwsCredentialsHook = (args: { timeoutMs: number }) => AwsCredentials | Promise<AwsCredentials>;
+
+/**
+ * A seed host returned by {@link SeedCandidateProvider#refreshSeedCandidates}:
+ * the same fields as {@link Host}, with the port required.
+ */
+export interface SeedHost {
+    /** Host name or IP address, at most 255 bytes. */
+    addr: string;
+    /** Port, 1 to 65535. */
+    port: number;
+    /** TLS name; empty, null or missing means none. */
+    tlsname?: string | null;
+}
+
+/**
+ * What a {@link SeedCandidateProvider} gets on each call. A new, read-only
+ * object for each call.
+ */
+export interface SeedCandidateContext {
+    /** {@link Config#clusterName}, or null. */
+    readonly clusterName: string | null;
+    /** The configured {@link Config#hosts}, each with its port. */
+    readonly configuredSeeds: readonly SeedHost[];
+    /** 0 at connect, then the number of tends so far. */
+    readonly tendIteration: number;
+}
+
+/**
+ * A seed provider written in JavaScript, the counterpart of the Java client's
+ * <code>SeedCandidateProvider</code>, set as {@link DiscoveryConfig#provider}.
+ *
+ * The client calls <code>refreshSeedCandidates()</code> once at connect and,
+ * when <code>needsPeriodicRefresh()</code> returns true, every
+ * <code>refreshIntervalMs</code>. Calls are never concurrent for one client;
+ * a provider shared by several clients may be called by each of them. It runs
+ * on the JavaScript thread, in the application's process with no isolation:
+ * a long synchronous call blocks the event loop and every command, so do I/O
+ * asynchronously, and don't start timers, threads or workers of its own.
+ *
+ * A throw, a rejection or an invalid result fails that refresh: at connect
+ * the client falls back to {@link Config#hosts}, or fails with
+ * {@link status.ERR_SEED_DISCOVERY_FAILED} when there are none; later it logs
+ * a warning and keeps the previous seeds. An empty list is a valid result: at
+ * connect it is handled like a failed refresh, and after connect it is used
+ * like any other result.
+ * Results that arrive after <code>refreshTimeoutMs</code> are still used. For
+ * a periodic provider that is up to <code>refreshIntervalMs</code> (or
+ * <code>refreshTimeoutMs</code> if longer): a call that takes longer fails,
+ * and that late result is dropped. Calls never overlap: while one hasn't
+ * settled the provider isn't called again, and a connect retried meanwhile
+ * fails at once. A Promise that can never settle (nothing references it any
+ * more) is released when it is garbage collected. A result may list at most
+ * 10000 hosts. Supported only in a client created on the main thread.
+ * Runs in thread mode only.
+ */
+export interface SeedCandidateProvider {
+    /**
+     * Returns the seed hosts in preference order, or a Promise of them. Each
+     * host is <code>{ addr, port, tlsname }</code>, the same as
+     * {@link Config#hosts}. Any invalid host (empty <code>addr</code>,
+     * <code>port</code> outside 1-65535, <code>addr</code> over 255 bytes)
+     * fails the refresh, naming its index; a configured seed returned
+     * unchanged is not range checked. An empty <code>tlsname</code> means
+     * none, and gets the same default as a configured seed.
+     */
+    refreshSeedCandidates(ctx: SeedCandidateContext): readonly SeedHost[] | Promise<readonly SeedHost[]>;
+    /**
+     * Whether the hosts can change and must be refreshed periodically. Called
+     * once, when the client is created.
+     */
+    needsPeriodicRefresh(): boolean;
+    /**
+     * Accepted for compatibility with other clients; not called. A JavaScript provider
+     * runs only in thread mode.
+     */
+    supportsDeadline?(): boolean;
+    /**
+     * Releases the provider's resources. Called once per client, on the
+     * JavaScript thread, after <code>client.close()</code> and after the last
+     * refresh has settled; <code>close()</code> doesn't wait for it. Not
+     * called when the process exits first, or when a refresh never settles.
+     * A throw or a rejected Promise is logged as a warning, not thrown. After
+     * a failed connect the provider is kept, so the same client can connect
+     * again.
+     */
+    close?(): void | Promise<void>;
+}
+
+/**
+ * Seed discovery settings, {@link Config#discovery}.
+ *
+ * With the dns or aws-tags provider, <code>connect()</code> first waits for
+ * the provider's first result: at most the provider's <code>timeoutMs</code>,
+ * and never longer than <code>refreshTimeoutMs</code>. If the client loses every
+ * node after connect, it re-seeds on the next tend from the seeds it has and,
+ * in thread mode, also asks for a refresh at once (at most once per
+ * <code>refreshIntervalMs</code>).
+ *
+ * A config file ({@link Config#configProvider} or
+ * <code>AEROSPIKE_CLIENT_CONFIG_URL</code>) can set these settings in its
+ * static section, under <code>static.client.discovery</code> (and
+ * <code>static.client.translation</code> for {@link TranslationConfig}), with
+ * the C client's names. They are read once, at connect, and replace the
+ * settings given in code. The dynamic section can't change them while the
+ * client runs.
+ *
+ * Invalid settings throw an {@link AerospikeError} with code
+ * {@link status.ERR_CLIENT} when the client is created.
+ *
+ * The C client's log lines use its own setting names: <code>merge_policy</code>,
+ * <code>execution_mode</code>, <code>refresh_interval_ms</code>,
+ * <code>refresh_timeout_ms</code>, <code>tend_refresh_deadline_ms</code>,
+ * <code>timeout_ms</code> and <code>translation.on_miss</code> are
+ * <code>mergePolicy</code>, <code>executionMode</code>,
+ * <code>refreshIntervalMs</code>, <code>refreshTimeoutMs</code>,
+ * <code>tendRefreshDeadlineMs</code>, <code>timeoutMs</code> and
+ * <code>translation.onMiss</code> here, and <code>pass_through</code> is
+ * <code>'passThrough'</code>.
+ */
+export interface DiscoveryConfig {
+    /**
+     * The seed provider: <code>'static'</code> (the default) uses only
+     * <code>hosts</code>; <code>'dns'</code> needs {@link DiscoveryConfig#dns};
+     * <code>'aws-tags'</code> needs {@link DiscoveryConfig#aws} and runs only
+     * in thread mode. A {@link SeedCandidateProvider} object is a provider
+     * written in JavaScript; it runs only in thread mode, and with one,
+     * <code>connect()</code> runs on a thread of its own (not libuv's thread
+     * pool) so the JavaScript thread stays free to answer the first refresh.
+     *
+     * @default 'static'
+     */
+    provider?: 'static' | 'dns' | 'aws-tags' | SeedCandidateProvider | null;
+    /**
+     * DNS seed provider options.
+     */
+    dns?: DnsDiscoveryConfig | null;
+    /**
+     * aws-tags seed provider options.
+     */
+    aws?: AwsDiscoveryConfig | null;
+    /**
+     * How discovered seeds combine with <code>hosts</code>.
+     * <ul>
+     * <li><code>'merge'</code>: <code>hosts</code> first, then the discovered
+     * seeds. Use it when <code>hosts</code> is still a reliable way in.</li>
+     * <li><code>'replace'</code>: the same at connect; after that each
+     * refresh's discovered seeds replace the list, and an empty result
+     * empties it. Use it when <code>hosts</code> may go stale.</li>
+     * <li><code>'discoveryOnly'</code>: only the discovered seeds, and
+     * <code>hosts</code> when discovery returns none. Use it when
+     * <code>hosts</code> is only an emergency fallback.</li>
+     * </ul>
+     * With any policy, a discovery failure or an empty result at connect
+     * falls back to <code>hosts</code>; with none, connect fails with
+     * {@link status.ERR_SEED_DISCOVERY_FAILED}. A failed refresh after
+     * connect keeps the previous seeds. A successful refresh after connect is
+     * used even when the combined list is empty; then, while the client has no
+     * node, it reconnects only after a later refresh returns a seed.
+     * <code>'aws-tags'</code> returns an empty result when no running instance
+     * matches, while <code>'dns'</code> fails when no name resolves. To keep a
+     * fallback while discovery returns nothing, use <code>'merge'</code> or
+     * <code>'discoveryOnly'</code> with <code>hosts</code>. The combined list has each <code>host:port</code> once:
+     * the first occurrence wins, with its TLS name.
+     *
+     * @default 'merge'
+     */
+    mergePolicy?: 'merge' | 'replace' | 'discoveryOnly' | null;
+    /**
+     * Where refreshes run: a client-owned thread, or the tend thread within
+     * <code>tendRefreshDeadlineMs</code>.
+     *
+     * @default 'thread'
+     */
+    executionMode?: 'thread' | 'tend' | null;
+    /**
+     * Time between refreshes in milliseconds. It must be at least
+     * {@link Config#tenderInterval}.
+     *
+     * @default 30000
+     */
+    refreshIntervalMs?: number | null;
+    /**
+     * Longest wait for a refresh in thread mode, including the first one at
+     * connect, in milliseconds. A refresh that takes longer is logged, and its
+     * result is still used when it arrives. The provider's own
+     * <code>timeoutMs</code> must not exceed it, so in practice connect waits
+     * at most that long for the first result. The JavaScript event loop is
+     * blocked while connect waits.
+     *
+     * @default 10000
+     */
+    refreshTimeoutMs?: number | null;
+    /**
+     * Longest time a refresh may take in tend mode, in milliseconds. At most
+     * half of {@link Config#tenderInterval}.
+     *
+     * The deadline is declared, not enforced: the refresh runs on the tend
+     * thread, so while it runs no other tending happens, which can slow
+     * commands. A refresh that runs past the deadline is logged as a warning
+     * and counted. A successful one is still used; a failed one keeps the
+     * previous seeds. After three late refreshes in a row the provider is no
+     * longer called and the last seeds it supplied are kept, with an error in
+     * the log, until a new client is created. An on-time refresh resets the
+     * count; a late one does not. Only the dns provider runs in tend mode, and
+     * its <code>timeoutMs</code> must fit within the deadline, which in
+     * practice means a local resolver.
+     *
+     * @default 100
+     */
+    tendRefreshDeadlineMs?: number | null;
+}
+
+/**
+ * Address translation settings, {@link Config#translation}.
+ *
+ * Translation changes only where the client connects. With TLS, each node is
+ * still checked against its own TLS name, the one in the peer lists the
+ * server reports, never the translated host name. The certificate must match
+ * that name: an IP address matches only iPAddress SAN entries and a host name
+ * only dNSName entries, ignoring case, with at most one wildcard as the
+ * left-most label. A certificate that matches only through its common name
+ * (CN) or an older wildcard form still works but logs a deprecation warning
+ * once per name; that fallback will be removed in the next major release.
+ *
+ * With {@link Config#useAlternateAccessAddress}, a node that has no
+ * alternate access address is skipped and logged at warning level, and if no
+ * seed is usable, or the seed is the only node connected because a peer that
+ * answered has none, connect fails with
+ * {@link status.ERR_ALTERNATE_ADDRESS_MISSING}.
+ *
+ * Invalid settings throw an {@link AerospikeError} with code
+ * {@link status.ERR_CLIENT} when the client is created.
+ */
+export interface TranslationConfig {
+    /**
+     * <code>'static-map'</code> (the default) replaces advertised hosts using
+     * {@link TranslationConfig#staticMap} or {@link Config#ipMap};
+     * <code>'port-map'</code> maps advertised addresses with
+     * {@link TranslationConfig#portMap}; <code>'pass-through'</code> uses them
+     * as they are.
+     *
+     * <code>'pass-through'</code> works only when every node advertises an
+     * address the client can reach, for example when each node has its own
+     * public or load balancer address set as its access address (with
+     * {@link Config#useAlternateAccessAddress} for the alternate one). Until
+     * server fix SERVER-1839 is released, check that the server can resolve
+     * any host name set as an access address.
+     *
+     * <code>'port-map'</code> and <code>'pass-through'</code> apply to peer
+     * addresses only; configured seed hosts are used as they are. The
+     * <code>'static-map'</code> map (<code>ipMap</code>) also applies to seed
+     * hosts, so switching from it changes how seeds are reached.
+     *
+     * @default 'static-map'
+     */
+    provider?: 'static-map' | 'port-map' | 'pass-through' | null;
+    /**
+     * Advertised <code>host:port</code>, or node name, to the
+     * <code>host:port</code> to connect to. IPv6 hosts go in brackets. Write
+     * the keys against the addresses the client reads: the alternate access
+     * addresses when {@link Config#useAlternateAccessAddress} is on, the
+     * standard ones otherwise.
+     *
+     * A port per node behind one load balancer endpoint has a node ceiling:
+     * on AWS it is 50 nodes, whatever the setup, since a Network Load Balancer
+     * has 50 listeners (not adjustable) and PrivateLink doesn't raise it; more
+     * endpoints count against the 50 interface endpoints a VPC may have,
+     * shared with every other endpoint in it. GCP allows 1,000 per network
+     * endpoint group and Azure 1,000 rules. A Kubernetes NodePort range limits
+     * it too; the lower limit wins.
+     *
+     * When the load balancer's ports are arbitrary, each new node needs a new
+     * entry. When the port follows from the node's address, entries can be
+     * written ahead of time. With <code>onMiss: 'strict'</code> a missing
+     * entry is logged on every tend and the node is skipped; with
+     * <code>'passThrough'</code> the client tries the advertised address and
+     * logs nothing about the missing entry, so use <code>'strict'</code> to
+     * see it.
+     */
+    portMap?: Record<string, string> | null;
+    /**
+     * Advertised host to the host to connect to; the port is kept. The same
+     * as {@link Config#ipMap}; set one or the other.
+     */
+    staticMap?: Record<string, string> | null;
+    /**
+     * What happens to an advertised address that isn't mapped, with any
+     * provider including {@link Config#ipMap}: <code>'passThrough'</code>
+     * connects to it anyway; <code>'strict'</code> skips that node, logs a
+     * warning and checks it again on every tend. A seed is skipped only when
+     * every address it advertises misses, and with <code>'passThrough'</code>
+     * no seed is skipped.
+     *
+     * @default 'passThrough'
+     */
+    onMiss?: 'passThrough' | 'strict' | null;
+}
+
 export interface ConfigPolicies {
     /**
      * Apply policy. For more information, see {@link policy.ApplyPolicy | ApplyPolicy}
@@ -10691,6 +11636,14 @@ export interface ConfigProvider {
     * {@link policy.key|send_key} is resolved as a union: dynamic config can enable send-key
     * (<code>send_key: true</code>) but cannot disable it (<code>send_key: false</code> is ignored).
     * If any layer sets send-key, writes use {@link policy.key.SEND}.
+    *
+    * The file's <code>static.client.discovery</code> and <code>static.client.translation</code> keys
+    * (provider, merge policy, execution mode, timings, port map, on miss and so on) are read once,
+    * when the client is created: each key in the file wins over the same setting in
+    * {@link Config#discovery} or {@link Config#translation}, a key missing from the file keeps the
+    * config's value, and a reload never changes them. A provider or translator the file sets
+    * replaces the one in the config, and the client logs a warning. With
+    * {@link registerSeedProvider} the file can select a JavaScript seed provider.
     *
     * If the <code>AEROSPIKE_CLIENT_CONFIG_URL</code> environment variable is set, it will take precedence over
     * any path provided with a config provider.
@@ -11540,6 +12493,7 @@ export interface QueryOptions {
 
     /**
      * Read operations to be executed in a foreground query.
+     * See {@link Query#ops}.
      */
     ops?: operations.Operation[];
 }
@@ -11854,8 +12808,7 @@ export interface Stats {
 
 /**
  * Configure Transport Layer Security (TLS) parameters for secure
- * connections to the database cluster. TLS connections are not supported as
- * of Aerospike Server v3.9 and depend on a future server release.
+ * connections to the database cluster.
  *
  * @since v2.4
  *
@@ -11880,20 +12833,35 @@ export interface TLSInfo
      */
     capath?: string;
     /**
-     * Specifies enabled protocols. The format is
-     * the same as Apache's SSLProtocol documented at
-     * https://httpd.apache.org/docs/current/mod/mod_ssl.html#sslprotocol. If not
-     * specified, the client will use "-all +TLSv1.2". If you are not sure what
-     * protocols to select this option is best left unspecified.
+     * TLS versions the client offers. Each connection uses the highest version
+     * that both the client and the server allow.
+     *
+     * The names are <code>TLSv1</code>, <code>TLSv1.1</code>,
+     * <code>TLSv1.2</code>, <code>TLSv1.3</code>, and <code>all</code> for all of
+     * them. Put <code>+</code> before a name to add a version and <code>-</code>
+     * to remove one; every name after the first needs one of them. Separate
+     * names with spaces or commas, for example <code>"TLSv1.2 +TLSv1.3"</code>
+     * or <code>"TLSv1.2,+TLSv1.3"</code>. If you allow <code>TLSv1.3</code>
+     * together with an older version, also allow every version between them.
+     *
+     * By default the client offers TLS 1.2 and TLS 1.3. <code>TLSv1</code> and
+     * <code>TLSv1.1</code> are deprecated and will be removed in Database
+     * 9.0.0. If you are not sure what to set, leave this unset.
      */
     protocols?: string;
     /**
-     * Specifies enabled cipher suites. The
-     * format is the same as OpenSSL's Cipher List Format documented at
-     * https://www.openssl.org/docs/manmaster/apps/ciphers.html. If not specified
-     * the OpenSSL default cipher suite described in the ciphers documentation
-     * will be used. If you are not sure what cipher suite to select this option
-     * is best left unspecified.
+     * Cipher suites the client offers, as one list separated by colons.
+     *
+     * TLS 1.2 and older use OpenSSL cipher names, in the format of OpenSSL's
+     * cipher list: https://docs.openssl.org/master/man1/openssl-ciphers/. TLS 1.3
+     * uses suite names that start with <code>TLS_</code>, such as
+     * <code>TLS_AES_256_GCM_SHA384</code>, listed in order of preference and
+     * without a <code>!</code>, <code>-</code> or <code>+</code> prefix.
+     *
+     * If the list has no TLS 1.3 suite, TLS 1.3 uses OpenSSL's default suites.
+     * If it has only TLS 1.3 suites, set <code>protocols</code> to
+     * <code>TLSv1.3</code>. By default the client uses OpenSSL's default ciphers
+     * and suites. If you are not sure what to set, leave this unset.
      */
     cipherSuite?: string;
     /**
@@ -12242,6 +13210,130 @@ export enum indexType {
 }
 
 /**
+ * An order key of a Top-K query. See {@link Query#orderBy}.
+ */
+export interface OrderByKey {
+    /**
+     * Name of the bin to order by, as it appears in the returned record. At most 15
+     * characters; if the query selects bins, it must be one of them.
+     */
+    bin: string;
+    /**
+     * Type of the bin's value.
+     */
+    type: binDataType;
+    /**
+     * Sort direction.
+     */
+    direction: order;
+    /**
+     * Comparison flags; a combination of {@link orderByFlags}. Use
+     * {@link orderByFlags.DEFAULT} for none. {@link orderByFlags.CASE_INSENSITIVE}
+     * is only valid when <code>type</code> is {@link binDataType.STRING}; any other
+     * combination fails with a parameter error when the query runs.
+     */
+    flags: orderByFlags;
+}
+
+/**
+ * Order key types for Top-K queries. Aerospike has no schema, so each order key declares
+ * the type of its value. A record whose order key holds a value of a different type ranks
+ * last.
+ */
+export enum binDataType {
+    /**
+     * The order key is an integer.
+     */
+    INTEGER = 1,
+    /**
+     * The order key is a double.
+     */
+    DOUBLE = 2,
+    /**
+     * The order key is a string. Not supported by this client version: a query with a
+     * STRING order key fails with a parameter error when it runs.
+     */
+    STRING = 3,
+    /**
+     * The order key is a byte array (Buffer in Node.js).
+     */
+    BYTES = 4
+}
+
+/**
+ * Sort directions for Top-K queries.
+ */
+export enum order {
+    /**
+     * Ascending: the smallest values rank first.
+     */
+    ASC = 0,
+    /**
+     * Descending: the largest values rank first.
+     */
+    DESC = 1
+}
+
+/**
+ * Order key flags for Top-K queries.
+ */
+export enum orderByFlags {
+    /**
+     * No flags.
+     */
+    DEFAULT = 0,
+    /**
+     * Compare strings without regard to case. Only valid with {@link binDataType.STRING}.
+     */
+    CASE_INSENSITIVE = 1
+}
+
+/**
+ * Vector element types.
+ *
+ * @see {@link Vector}
+ */
+export enum vectorElementType {
+    /**
+     * Half-precision floats, built from numbers with {@link Vector.ofFloat16} or from raw
+     * IEEE 754 bit patterns with {@link Vector.ofFloat16Bits}.
+     */
+    FLOAT16 = 1,
+    /**
+     * 32-bit signed integers.
+     */
+    INT32 = 2,
+    /**
+     * 32-bit floats.
+     */
+    FLOAT32 = 3,
+    /**
+     * 64-bit floats.
+     */
+    FLOAT64 = 4
+}
+
+/**
+ * Vector distance metrics.
+ *
+ * @see {@link exp.vectorDistance}
+ */
+export enum vectorDistanceMetric {
+    /**
+     * Squared Euclidean distance; smaller is closer.
+     */
+    EUCLIDEAN_SQUARED = 0,
+    /**
+     * Dot product; larger is closer.
+     */
+    DOT_PRODUCT = 1,
+    /**
+     * Cosine similarity; larger is closer.
+     */
+    COSINE_SIMILARITY = 2
+}
+
+/**
  * Enumerations represented the completion status of a Job in Aerospike.
  */
 export enum jobStatus {
@@ -12324,6 +13416,16 @@ export enum privilegeCode {
      * User can perform secondary index administration actions.
      */
     SINDEX_ADMIN,
+    /**
+     * User can perform backup administration actions. Global scope only. Requires server version 8.2.1+.
+     * See {@link module:aerospike/privilegeCode.BACKUP_ADMIN} for the `--preview backup-restore` requirement.
+     */
+    BACKUP_ADMIN,
+    /**
+     * User can perform restore administration actions. Global scope only.
+     * See {@link module:aerospike/privilegeCode.BACKUP_ADMIN} for the server version and preview requirements.
+     */
+    RESTORE_ADMIN,
     /**
      * User can read data.
      */
@@ -12851,6 +13953,16 @@ export namespace bitwise {
      * Client#operate} command.
      */
     export function get(bin: string, bitOffset: number, bitSize: number): BitwiseOperation;
+    /**
+     * Create bit "count" operation.
+     * @remarks Server returns the number of set bits in the range.
+     *
+     * @param bin - The name of the bin. The bin must contain a bytes value.
+     * @param bitOffset - Offset in bits.
+     * @param bitSize - Number of bits to examine.
+     * @returns Operation that can be passed to the {@link Client#operate} command.
+     */
+    export function count(bin: string, bitOffset: number, bitSize: number): BitwiseOperation;
     /**
      * Create bit "get integer" operation.
      * @remarks Server returns integer from bitmap.
@@ -13450,7 +14562,13 @@ export namespace lists {
          */
         DEFAULT,
         /**
+         * Sort list in descending order. Duplicate values are preserved.
+         * The server does not support combining this flag with {@link DROP_DUPLICATES}.
+         */
+        DESCENDING = 1,
+        /**
          * Drop duplicate values when sorting list.
+         * The server does not support combining this flag with {@link DESCENDING}.
          */
         DROP_DUPLICATES = 2
     }
@@ -16468,7 +17586,7 @@ export namespace exp {
          * Create expression that sorts list.
          *
          * @param bin - List bin or list value expression.
-         * @param order - Sort order flags.
+         * @param order - Sort order flags. See {@link lists.sortFlags}.
          * @param ctx - Optional context path for nested CDT.
          * @return {@link AerospikeExp} (list expression)
          */
@@ -17248,6 +18366,10 @@ export namespace exp {
          */
         HLL,
         /**
+         * {@link Vector} data type.
+         */
+        VECTOR,
+        /**
          * Automatically matches to the data type of the targeted data.
          */
         AUTO,
@@ -17502,6 +18624,51 @@ export namespace exp {
      */
     export const binHll: _binTypeExp;
     /**
+     * Create expression that returns a bin as a vector, for use with
+     * {@link exp.vectorDistance}.
+     *
+     * @param binName - Bin name.
+     * @return vector bin
+     */
+    export const binVector: _binTypeExp;
+    /**
+     * Create expression that returns the distance between a query vector and a
+     * vector bin, as a float. Returns 'unknown' if the bin is missing or not a
+     * vector, or if its element type or dimensions differ from the query's.
+     *
+     * For `EUCLIDEAN_SQUARED` a smaller value is closer; for `DOT_PRODUCT` and
+     * `COSINE_SIMILARITY` a larger value is closer.
+     *
+     * Precision: by default the server sums `FLOAT16`, `INT32` and `FLOAT32` vectors in
+     * 32-bit floats, so a distance has 32-bit float precision (for example, an `INT32`
+     * dot product of 16,777,217 by 1 comes out as 16,777,216). The server's
+     * `vector-distance-precision` setting set to `double` sums them in doubles.
+     * `FLOAT64` vectors are always summed in doubles.
+     *
+     * An unknown distance makes a single-record read fail with `ERR_OP_NOT_APPLICABLE`
+     * (26), and a query leaves the record out, without an error. To get `null` instead,
+     * read the distance with `exp.expReadFlags.EVAL_NO_FAIL`; in a Top-K query those
+     * records then rank last.
+     *
+     * Overflow: a `EUCLIDEAN_SQUARED` distance too large for the sum is `Infinity`, which
+     * ranks farthest. A `DOT_PRODUCT` whose sum overflows is unknown, since its true value
+     * may still be finite.
+     *
+     * @param metric - The distance metric.
+     * @param query - The vector to compare with.
+     * @param bin - The vector bin, usually {@link exp.binVector}.
+     * @return float value
+     * @throws {TypeError} If `metric` is unknown, `query` is not a {@link Vector},
+     * or `bin` is not an expression.
+     *
+     * @example <caption>The distance as a computed bin, ready to rank with Top-K</caption>
+     * const query = Aerospike.Vector.ofFloat32([0.1, 0.2, 0.3])
+     * const distance = exp.vectorDistance(Aerospike.vectorDistanceMetric.COSINE_SIMILARITY,
+     *   query, exp.binVector('embedding'))
+     * const ops = [exp.operations.read('score', distance, exp.expReadFlags.DEFAULT)]
+     */
+    export function vectorDistance(metric: vectorDistanceMetric, query: Vector, bin: AerospikeExp): AerospikeExp;
+    /**
      * Create expression that returns the type of a bin as a integer.
      * @param binName - Bin name.
      * @returns returns the bin_type as an as_bytes_type.
@@ -17606,10 +18773,10 @@ export namespace exp {
      * Create expression that returns record digest modulo as integer.
      *
      *
-     * @param expr - Divisor used to divide the digest to get a remainder.
+     * @param mod - Divisor used to divide the digest to get a remainder.
      * @return integer value Value in range 0 and mod (exclusive).
      */
-    export const digestModulo: _VAExp;
+    export const digestModulo: (mod: number) => AerospikeExp;
 
     /**
      * Create equal (==) expression.
@@ -18777,6 +19944,10 @@ export namespace filter {
  * 
  * | Status                                            | Status (without prefix)                 | Status Code |
  * |---------------------------------------------------|-----------------------------------------|-------------|
+ * | {@link AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING}   | {@link ERR_ALTERNATE_ADDRESS_MISSING}   |    -28      |
+ * | {@link AEROSPIKE_ERR_SEED_DISCOVERY_FAILED}       | {@link ERR_SEED_DISCOVERY_FAILED}       |    -27      |
+ * | {@link AEROSPIKE_ERR_TRANSLATION_COLLISION}       | {@link ERR_TRANSLATION_COLLISION}       |    -26      |
+ * | {@link AEROSPIKE_ERR_TRANSLATION_MISS}            | {@link ERR_TRANSLATION_MISS}            |    -25      |
  * | {@link AEROSPIKE_METRICS_CONFLICT}                | {@link METRICS_CONFLICT}                |    -20      |
  * | {@link AEROSPIKE_TXN_ALREADY_ABORTED}             | {@link TXN_ALREADY_ABORTED}             |    -19      |
  * | {@link AEROSPIKE_TXN_ALREADY_COMMITTED}           | {@link TXN_ALREADY_COMMITTED}           |    -18      |
@@ -18879,6 +20050,44 @@ export namespace filter {
  * | {@link AEROSPIKE_ERR_LUA_FILE_NOT_FOUND}          | {@link ERR_LUA_FILE_NOT_FOUND}          |   1302      |
  */
 declare namespace statusNamespace {
+    /**
+     * {@link Config.useAlternateAccessAddress} is on and a node has no
+     * alternate access address.
+     */
+    export const AEROSPIKE_ERR_ALTERNATE_ADDRESS_MISSING = -28;
+    /**
+     * {@link Config.useAlternateAccessAddress} is on and a node has no
+     * alternate access address.
+     */
+    export const ERR_ALTERNATE_ADDRESS_MISSING = -28;
+    /**
+     * The seed provider failed or returned no hosts at connect, and no
+     * configured seed host is left.
+     */
+    export const AEROSPIKE_ERR_SEED_DISCOVERY_FAILED = -27;
+    /**
+     * The seed provider failed or returned no hosts at connect, and no
+     * configured seed host is left.
+     */
+    export const ERR_SEED_DISCOVERY_FAILED = -27;
+    /**
+     * A node has no address of its own: each of its addresses is used by
+     * another node, or two nodes answer at one host and port.
+     */
+    export const AEROSPIKE_ERR_TRANSLATION_COLLISION = -26;
+    /**
+     * A node has no address of its own: each of its addresses is used by
+     * another node, or two nodes answer at one host and port.
+     */
+    export const ERR_TRANSLATION_COLLISION = -26;
+    /**
+     * Address translation did not map an advertised address.
+     */
+    export const AEROSPIKE_ERR_TRANSLATION_MISS = -25;
+    /**
+     * Address translation did not map an advertised address.
+     */
+    export const ERR_TRANSLATION_MISS = -25;
     /**
      * There is a conflict between metrics enable/disable and dynamic configuration metrics.
      */

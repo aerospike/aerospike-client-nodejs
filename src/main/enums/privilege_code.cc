@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2023 Aerospike, Inc.
+ * Copyright 2023-2026 Aerospike, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -35,6 +35,8 @@ Local<Object> privilegeCode()
 	set(obj, "DATA_ADMIN", AS_PRIVILEGE_DATA_ADMIN);
     set(obj, "UDF_ADMIN", AS_PRIVILEGE_UDF_ADMIN);
     set(obj, "SINDEX_ADMIN", AS_PRIVILEGE_SINDEX_ADMIN);
+    set(obj, "BACKUP_ADMIN", AS_PRIVILEGE_BACKUP_ADMIN);
+    set(obj, "RESTORE_ADMIN", AS_PRIVILEGE_RESTORE_ADMIN);
     set(obj, "READ", AS_PRIVILEGE_READ);
     set(obj, "READ_WRITE", AS_PRIVILEGE_READ_WRITE);
     set(obj, "READ_WRITE_UDF", AS_PRIVILEGE_READ_WRITE_UDF);
