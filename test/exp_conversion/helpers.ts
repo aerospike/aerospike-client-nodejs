@@ -16,7 +16,7 @@
 
 'use strict'
 
-import { spawnSync } from 'child_process';
+import { spawn } from 'child_process';
 import * as path from 'path';
 
 const SCRIPTS = { process: path.join(__dirname, 'child.ts'), worker: path.join(__dirname, 'in-worker.ts') }
@@ -28,19 +28,32 @@ export type Mode = 'legacy' | 'fast'
 // Runs child.ts in a new process (in its main thread or a worker) with the
 // given conversion path and returns what it printed. 'fast' leaves
 // AEROSPIKE_EXP_LEGACY unset, so it runs the path the client uses by default.
-export function compileIn (mode: Mode, set: string, thread: 'process' | 'worker' = 'process'): any {
+// The child runs without blocking this process: a blocked event loop makes
+// commands that other tests left running time out, and the error then fails
+// one of these tests.
+export function compileIn (mode: Mode, set: string, thread: 'process' | 'worker' = 'process'): Promise<any> {
   const env = { ...process.env }
   if (mode === 'legacy') env.AEROSPIKE_EXP_LEGACY = '1'
   else delete env.AEROSPIKE_EXP_LEGACY
-  const res = spawnSync(process.execPath, ['--import', 'tsx', SCRIPTS[thread], set], {
-    env,
-    encoding: 'utf8',
-    maxBuffer: 512 * 1024 * 1024
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--import', 'tsx', SCRIPTS[thread], set], { env })
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))
+    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
+    child.on('error', reject)
+    child.on('close', (status, signal) => {
+      if (status !== 0) {
+        reject(new Error(`${mode} child for '${set}' failed (status ${status}, signal ${signal}):\n${Buffer.concat(stderr).toString('utf8')}`))
+        return
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(stdout).toString('utf8')))
+      } catch (error) {
+        reject(error)
+      }
+    })
   })
-  if (res.status !== 0) {
-    throw new Error(`${mode} child for '${set}' failed (status ${res.status}, signal ${res.signal}):\n${res.stderr}`)
-  }
-  return JSON.parse(res.stdout)
 }
 
 // The names of the cases whose bytes, error or log messages differ.
