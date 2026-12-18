@@ -41,6 +41,16 @@ function insertPackage (packages, key, entry) {
   return next
 }
 
+const rootPkg = lock.packages['']
+if (rootPkg && rootPkg.optionalDependencies) {
+  for (const name of Object.keys(optional)) {
+    if (!name.startsWith('@aerospike/prebuild-')) continue
+    if (Object.prototype.hasOwnProperty.call(rootPkg.optionalDependencies, name)) {
+      rootPkg.optionalDependencies[name] = optional[name]
+    }
+  }
+}
+
 let count = 0
 for (const name of Object.keys(optional)) {
   if (!name.startsWith('@aerospike/prebuild-')) continue
