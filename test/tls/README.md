@@ -19,8 +19,10 @@
 Most files connect through a TLS proxy (`proxy.ts`). The proxy accepts the
 TLS versions, suites and certificates a test chooses, records what every
 connection used, and forwards the plain bytes to the test server. So these
-tests run against any single-node test server, including Community Edition,
-and skip when the test server uses TLS itself or has more than one node. A
+tests run against any single-node Enterprise test server, with or without
+access control, and skip when the test server is Community Edition (it doesn't
+answer a TLS client's request for its peers), uses TLS itself or has more than
+one node. A
 test can also make the proxy break new connections or disturb open ones.
 
 The proxy can't stand in for `rejection.ts`: a Node.js TLS server that rejects

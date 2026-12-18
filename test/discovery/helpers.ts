@@ -26,6 +26,13 @@ import * as helper from '../test_helper.ts';
 
 export const UNRESOLVABLE_SEED = 'ip-map-seed.invalid'
 
+// A client in a child process, or one built from a config file, doesn't get
+// the test login, so a test that uses one can't connect when the test node has
+// access control on. Call first in such a test.
+export function skipWithAccessControl (ctx: Mocha.Context): void {
+  if (helper.config.user) ctx.skip()
+}
+
 // The test config with its seed renamed to a host that doesn't resolve, plus an
 // ipMap that maps it back to the real seed. Null when the test hosts aren't an
 // array of { addr, port }, so the caller can skip.

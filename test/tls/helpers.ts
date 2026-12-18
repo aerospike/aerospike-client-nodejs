@@ -91,6 +91,14 @@ export function clientConfig (hosts: ConfigOptions['hosts'], tls: TLSInfo, extra
   }
 }
 
+// A client config for the test node reached through a proxy. The proxy
+// forwards to the test node, so the client logs in as the tests do when the
+// test node has access control on.
+export function proxyConfig (host: { addr: string, port: number, tlsname?: string }, tls: TLSInfo, extra: Partial<ConfigOptions> = {}): ConfigOptions {
+  const login = helper.config.user ? { user: helper.config.user, password: helper.config.password } : {}
+  return clientConfig([host], tls, { ...login, ...extra })
+}
+
 // Runs fn with a connected client and always closes it, also when connect
 // fails: a client left open keeps the process running.
 export async function withClient<T> (config: ConfigOptions, fn: (client: Client) => Promise<T>): Promise<T> {
@@ -150,12 +158,14 @@ export async function unusedHost (): Promise<{ addr: string, port: number, tlsna
   return { addr: '127.0.0.1', port, tlsname: TLS_NAME }
 }
 
-// Proxy tests need a single test node that doesn't use TLS itself: a client
-// that connects through the proxy only learns about the seed node.
+// Proxy tests need a single Enterprise test node that doesn't use TLS itself:
+// a client that connects through the proxy only learns about the seed node,
+// and asks it for its TLS peers, which Community Edition doesn't answer.
 export function skipUnlessProxyUsable (ctx: Suite): void {
   ctx.beforeAll(function () {
     if (helper.options.cafile) this.skip()
     if (helper.client.getNodes().length !== 1) this.skip()
+    if (!helper.cluster.isEnterprise()) this.skip()
   })
 }
 

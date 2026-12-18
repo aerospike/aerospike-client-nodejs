@@ -29,7 +29,7 @@ import * as path from 'path'
 import { spawn, spawnSync } from 'child_process'
 import * as Aerospike from '../../lib/aerospike.js'
 import * as helper from '../test_helper.ts'
-import { connectError } from './helpers.ts'
+import { connectError, skipWithAccessControl } from './helpers.ts'
 import { startDnsServer, DnsServer } from './dns_server.ts'
 import { startMockEC2Server } from './ec2_server.ts'
 
@@ -1043,6 +1043,7 @@ describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-
   }
 
   it('takes dns discovery, its servers, port and refresh interval from the file (CY-01, CY-11)', async function () {
+    skipWithAccessControl(this)
     const file = yamlFile(dnsBlock())
     const client = new Aerospike.Client({ hosts: [], log: { level: Aerospike.log.OFF }, configProvider: { path: file } })
     try {
@@ -1073,6 +1074,7 @@ describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-
   })
 
   it('skips unknown keys, maps and lists, and applies the rest (CY-07)', async function () {
+    skipWithAccessControl(this)
     const { error } = await tryFile(yamlFile(dnsBlock(['      future_key: 1', '      future_block:', '        a: [1, 2]', '        b: { c: d }', '      future_list: [x, y]'])))
     expect(error).to.be.null
   })
@@ -1090,6 +1092,7 @@ describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-
   })
 
   it('uses AEROSPIKE_CLIENT_CONFIG_URL over configProvider.path, with or without file:// (CY-12)', function () {
+    skipWithAccessControl(this)
     const good = yamlFile(dnsBlock())
     const bad = yamlFile(['version: 1.2.0', 'static:', '  client:', '    discovery:', '      provider: dns',
       '      dns:', '        names: [missing.cfg.test]', `        servers: ["${dns.address}"]`, `        port: ${seed.port}`,
@@ -1107,6 +1110,7 @@ describe('discovery from the config file (CY-01, CY-04, CY-05, CY-07, CY-08, CY-
   })
 
   it('takes the dns record_type in any case (CY-16)', async function () {
+    skipWithAccessControl(this)
     // An invalid value rejects the whole file (CY-04), so connecting shows the
     // file was applied with each spelling.
     for (const value of ['A', 'a']) {
@@ -1134,6 +1138,7 @@ describe('ipMap ownership with a config file (CY-15)', function () {
   // process (under Guard Malloc on macOS, so a double free or a use after free
   // crashes it). The seed 10.255.0.1 is routable only through the file's map.
   it('frees each ip_map once, whether the file, the code or both set it', function () {
+    skipWithAccessControl(this)
     const file = (body: string[]): string => {
       const name = path.join(os.tmpdir(), `cy15-${process.pid}-${Math.random().toString(36).slice(2)}.yml`)
       fs.writeFileSync(name, ['version: 1.2.0', 'static:', '  client:', ...body, ''].join('\n'))

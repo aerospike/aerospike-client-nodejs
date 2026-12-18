@@ -42,9 +42,14 @@ interface Run {
 }
 
 // Runs the driver with the given flags, sending each command after its delay
-// in milliseconds, and closing stdin after the last one.
+// in milliseconds, and closing stdin after the last one. The driver reads the
+// password for --user from AEROSPIKE_ADMIN_PASSWORD, so the test password goes
+// to the driver process only. Never replace process.env: a plain object in its
+// place stops later tests' variables, such as AEROSPIKE_CLIENT_CONFIG_URL, from
+// reaching the C client.
 async function runDriver (args: string[], script: Array<[number, string]> = [], timeoutMs = 60000, env: NodeJS.ProcessEnv = {}): Promise<Run> {
-  const child = spawn(process.execPath, [driverPath, ...args], { stdio: ['pipe', 'pipe', 'pipe'], env: Object.assign({}, process.env, env) })
+  const password = helper.config.password ? { AEROSPIKE_ADMIN_PASSWORD: helper.config.password } : {}
+  const child = spawn(process.execPath, [driverPath, ...args], { stdio: ['pipe', 'pipe', 'pipe'], env: Object.assign({}, process.env, password, env) })
   let stdout = ''
   let stderr = ''
   child.stdout.on('data', chunk => { stdout += chunk })
@@ -439,10 +444,6 @@ describe('L5 driver against a server', function () {
     const probePort = (listener.address() as net.AddressInfo).port
     await new Promise<void>(resolve => listener.close(() => resolve()))
 
-    // The password goes to the driver process only. Never replace process.env:
-    // a plain object in its place stops later tests' variables, such as
-    // AEROSPIKE_CLIENT_CONFIG_URL, from reaching the C client.
-    const env: NodeJS.ProcessEnv = helper.config.password ? { AEROSPIKE_ADMIN_PASSWORD: helper.config.password } : {}
     let reopened: net.Server | null = null
     // The watch starts first, so it sees the port closed before it opens; a
     // watch runs alongside the commands after it.
@@ -461,7 +462,7 @@ describe('L5 driver against a server', function () {
         [100, 'bogus command'],
         [100, 'serve'],
         [100, 'quit']
-      ], 60000, env)
+      ])
     } finally {
       clearTimeout(opener)
       if (reopened !== null) (reopened as net.Server).close()

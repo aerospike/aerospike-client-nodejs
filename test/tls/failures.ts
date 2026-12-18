@@ -26,7 +26,7 @@ import type { NewConnections } from './proxy.ts'
 
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
-import { clientConfig, connectError, errorFrom, skipUnlessProxyUsable, testKey, testNodeAddress, tlsConfig, withClient } from './helpers.ts'
+import { connectError, errorFrom, proxyConfig, skipUnlessProxyUsable, testKey, testNodeAddress, tlsConfig, withClient } from './helpers.ts'
 import { TlsProxy } from './proxy.ts'
 
 const { status } = Aerospike
@@ -65,7 +65,7 @@ describe('TLS handshake failures', function () {
       it(`fails within the connect timeout against a server that ${server}`, async function () {
         await withProxy(newConnections, async proxy => {
           const { result: error, ms } = await timed(() =>
-            connectError(clientConfig([proxy.host], tlsConfig(), { connTimeoutMs: CONNECT_TIMEOUT_MS })))
+            connectError(proxyConfig(proxy.host, tlsConfig(), { connTimeoutMs: CONNECT_TIMEOUT_MS })))
           expect([status.ERR_CONNECTION, status.ERR_TIMEOUT], error?.message).to.include(error?.code)
           expect(ms).to.be.below(CONNECT_TIMEOUT_MS + MARGIN_MS)
           expect((await proxy.sessions()).filter(s => s.protocol !== null)).to.deep.equal([])
@@ -80,7 +80,7 @@ describe('TLS handshake failures', function () {
     // A connected client, then new connections stall: a new client has no
     // command connections yet, so its first command opens one.
     async function stalled<T> (fn: (client: Aerospike.Client) => Promise<T>): Promise<T> {
-      return withProxy('tls', async proxy => withClient(clientConfig([proxy.host], tlsConfig()), async client => {
+      return withProxy('tls', async proxy => withClient(proxyConfig(proxy.host, tlsConfig()), async client => {
         await proxy.setNewConnections('stall')
         return fn(client)
       }))

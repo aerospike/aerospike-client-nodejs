@@ -27,7 +27,7 @@
 import type { Client } from '../../lib/aerospike.js'
 
 import { expect } from 'chai'
-import { clientConfig, skipUnlessProxyUsable, testKey, testNodeAddress, tlsConfig, withClient } from './helpers.ts'
+import { proxyConfig, skipUnlessProxyUsable, testKey, testNodeAddress, tlsConfig, withClient } from './helpers.ts'
 import { TlsProxy } from './proxy.ts'
 
 const IDLE_MS = 200
@@ -50,7 +50,7 @@ for (const version of ['TLSv1.2', 'TLSv1.3'] as const) {
     async function afterIdle (disturb: (proxy: TlsProxy) => Promise<void>): Promise<{ before: number, after: number }> {
       const proxy = await TlsProxy.start(testNodeAddress(), { minVersion: version, maxVersion: version })
       try {
-        return await withClient(clientConfig([proxy.host], tlsConfig()), async client => {
+        return await withClient(proxyConfig(proxy.host, tlsConfig()), async client => {
           await commands(client, 1)
           const before = (await proxy.sessions()).length
           await disturb(proxy)
