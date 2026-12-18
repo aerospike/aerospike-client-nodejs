@@ -69,6 +69,8 @@ describe('Circuit breaker functionality', function () {
   const key: Key = new Aerospike.Key(helper.namespace, helper.set, 'circuit_breaker/1')
 
 
+  // Each test copies this before changing it. Tests run in random order, so
+  // a change to the shared object would leak into the tests after it.
   const base_config: any = {
     hosts: helper.config.hosts,
     user: helper.config.user,
@@ -90,7 +92,7 @@ describe('Circuit breaker functionality', function () {
       it('sets errorRateWindow and maxErrorRate to specified value', async function () {
         let dummyClient: any = null
         try{
-          let config = base_config
+          const config = { ...base_config }
           config.maxErrorRate = 40
           config.errorRateWindow = 40
         
@@ -124,7 +126,7 @@ describe('Circuit breaker functionality', function () {
       let dummyClient: any = null
       try{
 
-        let config = base_config
+        const config = { ...base_config }
         config.maxErrorRate = 400
         config.errorRateWindow = 1
 
@@ -154,7 +156,7 @@ describe('Circuit breaker functionality', function () {
       let dummyClient: any = null
       try{
 
-        let config = base_config
+        const config = { ...base_config }
         config.maxErrorRate = 2
         config.errorRateWindow = 1000
 
@@ -182,7 +184,7 @@ describe('Circuit breaker functionality', function () {
       let dummyClient: any = null
       try{
 
-        let config = base_config
+        const config = { ...base_config }
 
 
         config.tenderInterval = 10000
@@ -207,7 +209,7 @@ describe('Circuit breaker functionality', function () {
       let dummyClient: any = null
       try{
 
-        let config = base_config
+        const config = { ...base_config }
         config.maxErrorRate = 32
         config.errorRateWindow = 1
 
@@ -252,7 +254,7 @@ describe('Circuit breaker functionality', function () {
       it('uses defaults when maxErrorRate is not a number', async function () {
 
 
-        let config = base_config
+        const config = { ...base_config }
         config.maxErrorRate = 'a' as any
 
         let dummyClient = await Aerospike.connect(config)
@@ -271,7 +273,7 @@ describe('Circuit breaker functionality', function () {
       it('uses defaults when maxErrorRate is not a number', async function () {
 
 
-        let config = base_config
+        const config = { ...base_config }
         config.errorRateWindow = 'a' as any
 
         let dummyClient = await Aerospike.connect(config)
