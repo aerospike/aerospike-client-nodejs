@@ -25,7 +25,7 @@
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
 import * as helper from '../test_helper.ts'
-import { clientConfig, errorFrom, skipUnlessProxyUsable, testKey, testNodeAddress, tlsConfig, withClient } from './helpers.ts'
+import { errorFrom, proxyConfig, skipUnlessProxyUsable, testKey, testNodeAddress, tlsConfig, withClient } from './helpers.ts'
 import { TlsProxy } from './proxy.ts'
 
 const policy = { maxRetries: 0 }
@@ -35,12 +35,19 @@ for (const version of ['TLSv1.2', 'TLSv1.3'] as const) {
     this.timeout(30000)
     skipUnlessProxyUsable(this)
 
+    // With access control on, a new connection logs in before the command, so
+    // the proxy hangs up on the login and the command is never sent: correctly
+    // not in doubt. These tests need the hang-up to come after the command.
+    before(function () {
+      if (helper.config.user) this.skip()
+    })
+
     // A connected client, then the server closes each connection the client
     // sends a command on. Returns what fn threw.
     async function afterHangUp (fn: (client: Aerospike.Client) => Promise<unknown>): Promise<any> {
       const proxy = await TlsProxy.start(testNodeAddress(), { minVersion: version, maxVersion: version })
       try {
-        return await withClient(clientConfig([proxy.host], tlsConfig()), async client => {
+        return await withClient(proxyConfig(proxy.host, tlsConfig()), async client => {
           await proxy.hangUpOnRequest()
           return errorFrom(() => fn(client))
         })

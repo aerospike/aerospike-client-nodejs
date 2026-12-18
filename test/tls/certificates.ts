@@ -25,7 +25,7 @@ import type { ProxyOptions } from './proxy.ts'
 
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
-import { certPath, clientConfig, connectError, skipUnlessProxyUsable, testNodeAddress, tlsConfig } from './helpers.ts'
+import { certPath, connectError, proxyConfig, skipUnlessProxyUsable, testNodeAddress, tlsConfig } from './helpers.ts'
 import { throughProxy, TlsProxy } from './proxy.ts'
 
 const { status } = Aerospike
@@ -61,7 +61,7 @@ for (const version of ['TLSv1.2', 'TLSv1.3'] as const) {
     it('refuses a server certificate for another name than the host\'s tlsname', async function () {
       const proxy = await TlsProxy.start(testNodeAddress(), server)
       try {
-        const error = await connectError(clientConfig([{ ...proxy.host, tlsname: 'another-name' }], tlsConfig()))
+        const error = await connectError(proxyConfig({ ...proxy.host, tlsname: 'another-name' }, tlsConfig()))
         expect(error?.code, error?.message).to.equal(status.ERR_CONNECTION)
         expect((await proxy.sessions()).reduce((bytes, s) => bytes + s.bytesToServer, 0)).to.equal(0)
       } finally {

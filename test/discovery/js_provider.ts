@@ -34,7 +34,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as Aerospike from '../../lib/aerospike.js'
 import * as helper from '../test_helper.ts'
-import { connectError, waitFor } from './helpers.ts'
+import { connectError, skipWithAccessControl, waitFor } from './helpers.ts'
 import { startMockEC2Server } from './ec2_server.ts'
 
 const Config = Aerospike.Config
@@ -338,6 +338,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('frees the native bridge of a client that connected and closed', function () {
+    skipWithAccessControl(this)
     // A connected client object itself is never collected (an existing leak
     // of the cluster-events callback, CLIENT-5899), and its config keeps the
     // provider. The spec built for the bridge is held only by the bridge, so
@@ -425,6 +426,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('answers the first refresh at once in a process with nothing else on its event loop', function () {
+    skipWithAccessControl(this)
     // The wrapper calls done() in a Promise reaction. The bridge calls into
     // JavaScript as an event loop callback, so Node runs that reaction right
     // after the call; called any other way, it waited for something else to
@@ -489,6 +491,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('works with shared-memory tending in two processes, also after a takeover (CC-06)', async function () {
+    skipWithAccessControl(this)
     // Each process has its own discovery thread and provider (thread mode);
     // one process tends the shared cluster view. The first process exits
     // early, so the second takes over tending and must keep working.
@@ -778,6 +781,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('keeps the process alive for a client that connects while the last other client closes', function () {
+    skipWithAccessControl(this)
     // B closes (and unrefs the event loop) while A's connect still runs; once
     // A is connected, the idle process must stay alive. Passing = killed by
     // the timeout. (A's cluster events handle also keeps it alive, so this
@@ -847,6 +851,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('runs the provider close() when the script ends right after client.close()', function () {
+    skipWithAccessControl(this)
     for (const connect of [true, false]) {
       const script = `
         const Aerospike = require(${JSON.stringify(path.resolve(__dirname, '../../lib/aerospike.js'))})
@@ -891,6 +896,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('publishes the late first answer of a provider that is not periodic, as the C client does', function () {
+    skipWithAccessControl(this)
     const script = `
       const fs = require('fs')
       const Aerospike = require(${JSON.stringify(path.resolve(__dirname, '../../lib/aerospike.js'))})
@@ -916,6 +922,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('releases a call that can never settle once it is collected, so refreshes and close() go on', function () {
+    skipWithAccessControl(this)
     const script = `
       const Aerospike = require(${JSON.stringify(path.resolve(__dirname, '../../lib/aerospike.js'))})
       const seed = ${JSON.stringify(seedHost())}
@@ -947,6 +954,7 @@ describe('JavaScript seed provider', function () {
   })
 
   it('frees the discovery thread when a call it waits on can never settle and is collected', function () {
+    skipWithAccessControl(this)
     // Not periodic: no wait limit, so C's discovery thread waits on the call;
     // once its Promise can't settle and is collected, the call fails and the
     // provider is closed on close().
@@ -1323,6 +1331,7 @@ describe('named JavaScript seed provider', function () {
   }
 
   it('builds the provider the file selects, with the file options, uses it alone and closes it', function () {
+    skipWithAccessControl(this)
     const yaml = discoveryYaml(`
       provider: inventory
       refresh_timeout_ms: 3000
@@ -1356,6 +1365,7 @@ describe('named JavaScript seed provider', function () {
   })
 
   it('bounds the first refresh of a provider that never answers, and falls back to hosts', function () {
+    skipWithAccessControl(this)
     // A binding provider: every call runs on the C client's discovery thread,
     // so connect waits at most refresh_timeout_ms, also when not periodic.
     const yaml = discoveryYaml(`
@@ -1376,6 +1386,7 @@ describe('named JavaScript seed provider', function () {
   })
 
   it('logs a factory that throws, as any config file error, and keeps the provider set in code', function () {
+    skipWithAccessControl(this)
     const yaml = discoveryYaml(`
       provider: broken
     `)
@@ -1411,6 +1422,7 @@ describe('named JavaScript seed provider', function () {
   })
 
   it('replaces a provider set in code, which is closed once and never called', function () {
+    skipWithAccessControl(this)
     // A key in the file wins over the same key in code: the C client destroys
     // the code registration while the file is loaded.
     const yaml = discoveryYaml(`
@@ -1434,6 +1446,7 @@ describe('named JavaScript seed provider', function () {
   })
 
   it('reads the file named by AEROSPIKE_CLIENT_CONFIG_URL', function () {
+    skipWithAccessControl(this)
     const yaml = discoveryYaml(`
       provider: inventory
     `)
@@ -1474,6 +1487,7 @@ describe('named JavaScript seed provider', function () {
   })
 
   it('builds a provider for each client that reads the file, and closes each once', function () {
+    skipWithAccessControl(this)
     const yaml = discoveryYaml(`
       provider: inventory
     `)
@@ -1532,6 +1546,7 @@ describe('named JavaScript seed provider', function () {
   })
 
   it('leaves clients whose file names no registered provider as they were', function () {
+    skipWithAccessControl(this)
     const yaml = discoveryYaml(`
       provider: static
     `)

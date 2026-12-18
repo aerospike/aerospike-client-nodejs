@@ -28,7 +28,7 @@ import type { Client } from '../../lib/aerospike.js'
 import { expect } from 'chai'
 import * as Aerospike from '../../lib/aerospike.js'
 import * as helper from '../test_helper.ts'
-import { clientConfig, skipUnlessProxyUsable, testNodeAddress, tlsConfig } from './helpers.ts'
+import { proxyConfig, skipUnlessProxyUsable, testNodeAddress, tlsConfig } from './helpers.ts'
 import { TlsProxy } from './proxy.ts'
 
 const { operations: op, batchType } = Aerospike
@@ -47,7 +47,7 @@ describe('Commands over TLS 1.3', function () {
 
   before(async function () {
     proxy = await TlsProxy.start(testNodeAddress(), { minVersion: 'TLSv1.3', maxVersion: 'TLSv1.3' })
-    client = Aerospike.client(clientConfig([proxy.host], tlsConfig()))
+    client = Aerospike.client(proxyConfig(proxy.host, tlsConfig()))
     await client.connect()
     for (let i = 0; i < 10; i++) {
       await client.put(key(i), { i })

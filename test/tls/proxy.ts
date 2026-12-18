@@ -27,7 +27,7 @@ import type { SecureContextOptions, TlsOptions } from 'node:tls'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
-import { clientConfig, errorFrom, pem, testKey, testNodeAddress, tlsConfig, TLS_NAME, withClient } from './helpers.ts'
+import { errorFrom, pem, proxyConfig, testKey, testNodeAddress, tlsConfig, TLS_NAME, withClient } from './helpers.ts'
 
 export interface ProxySession {
   // Negotiated version and suite; null when the handshake failed.
@@ -168,7 +168,7 @@ export async function roundTrip (client: Client): Promise<void> {
 export async function throughProxy (proxyOptions: ProxyOptions, tls: Partial<TLSInfo> = {}, fn: (client: Client) => Promise<unknown> = roundTrip): Promise<{ error: any, sessions: ProxySession[] }> {
   const proxy = await TlsProxy.start(testNodeAddress(), proxyOptions)
   try {
-    const error = await errorFrom(() => withClient(clientConfig([proxy.host], tlsConfig(tls)), fn))
+    const error = await errorFrom(() => withClient(proxyConfig(proxy.host, tlsConfig(tls)), fn))
     return { error, sessions: await proxy.sessions() }
   } finally {
     await proxy.close()

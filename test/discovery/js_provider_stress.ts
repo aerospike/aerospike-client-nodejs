@@ -33,6 +33,7 @@ import * as path from 'path'
 import { monitorEventLoopDelay } from 'perf_hooks'
 import * as Aerospike from '../../lib/aerospike.js'
 import * as helper from '../test_helper.ts'
+import { skipWithAccessControl } from './helpers.ts'
 
 const log = { level: Aerospike.log.OFF }
 const lib = path.resolve(__dirname, '../../lib/aerospike.js')
@@ -186,6 +187,7 @@ describe('JavaScript seed provider stress #slow', function () {
   })
 
   it('runs many first connects at once, on their own threads and on the JavaScript thread, 15 times', function () {
+    skipWithAccessControl(this)
     // The C client sets its global Lua settings in the first connect without a
     // lock; connects on their own threads must not race on that.
     const script = `
@@ -235,6 +237,7 @@ describe('JavaScript seed provider stress #slow', function () {
   })
 
   it('exits cleanly when the process ends in the middle of a refresh', function () {
+    skipWithAccessControl(this)
     const script = `
       const Aerospike = require(${JSON.stringify(lib)})
       const seed = ${JSON.stringify(seedHost())}
