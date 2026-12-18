@@ -32,18 +32,14 @@ describe('client.put(null bin)', function () {
   const client: Cli = helper.client
 
   context('with simple put null value', function () {
-    it('delete bin using null put', function () {
+    it('delete bin using null put', async function () {
       const key: Key = keygen.string(helper.namespace, helper.set, { prefix: 'test/remove_bin/' })()
 
-      return client.put(key, { str: 'abcde' })
-        .then(() => {
-          client.put(key, { str: null })
-            .then(() => {
-              client.get(key, function (err?: ASError) {
-                expect(err!).to.be.instanceof(AerospikeError).with.property('code', status.ERR_RECORD_NOT_FOUND)
-              })
-            })
-        })
+      await client.put(key, { str: 'abcde' })
+      await client.put(key, { str: null })
+      // Removing the only bin removes the record.
+      const error = await client.get(key).then(() => null, (err: ASError) => err)
+      expect(error).to.be.instanceof(AerospikeError).with.property('code', status.ERR_RECORD_NOT_FOUND)
     })
   })
 })
