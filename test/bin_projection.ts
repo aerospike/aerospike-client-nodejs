@@ -31,38 +31,49 @@ describe('bin projection', function () {
   helper.skipUnlessVersion('>= 8.1.2', this)
 
   const client: Client = helper.client
-  const gen_key = keygen.string(helper.namespace, helper.set)
+  // A set of its own: the queries read every record in the set, and records
+  // from other test files would come back without these bins.
+  const set = 'binProjection'
+  const gen_key = keygen.string(helper.namespace, set)
   const key: Key = gen_key()
   const bins: AerospikeBins = {'a': 1, 'nested': {'value': 10}};
 
-  before(function () {
-    client.truncate(helper.namespace, helper.set, 0)
-    client.put(key, bins)
+  before(async function () {
+    await client.put(key, bins)
   })
 
-  after(function () {
-    client.remove(key)
+  after(async function () {
+    await client.remove(key)
   })
+
+  // Waits for the stream to end, so a failed check fails this test and not a
+  // later one.
+  function recordsFrom (stream: any): Promise<AerospikeRecord[]> {
+    return new Promise((resolve, reject) => {
+      const records: AerospikeRecord[] = []
+      stream.on('data', (record: AerospikeRecord) => records.push(record))
+      stream.on('error', reject)
+      stream.on('end', () => resolve(records))
+    })
+  }
 
   describe('bin projection can read root-level elements', function () {
     const args: QueryOptions = {
       ops: [Aerospike.operations.read('a')]
     }
 
-    it('works with query.foreach()', function (){
-      const query: Query = client.query(helper.namespace, helper.set, args)
-      const stream = query.foreach()
-      stream.on('data', (record: AerospikeRecord) => {
-        expect(record.bins).to.have.property('a', 1)
-      })
+    it('works with query.foreach()', async function (){
+      const query: Query = client.query(helper.namespace, set, args)
+      const records = await recordsFrom(query.foreach())
+      expect(records).to.have.length(1)
+      expect(records[0].bins).to.have.property('a', 1)
     })
 
     it('works with query.results()', async function (){
-      const query: Query = client.query(helper.namespace, helper.set, args)
-      let results = await query.results()
-      for (const record of results) {
-        expect(record.bins).to.have.property('a', 1)
-      }
+      const query: Query = client.query(helper.namespace, set, args)
+      const results = await query.results()
+      expect(results).to.have.length(1)
+      expect(results[0].bins).to.have.property('a', 1)
     })
 
     const scan_args: ScanOptions = {
@@ -72,7 +83,7 @@ describe('bin projection', function () {
     it('works with scan.foreach()', function (){
       // TODO this fails possibly because of a client bug. CLIENT-4648
       this.skip()
-      const scan: Scan = client.scan(helper.namespace, helper.set, scan_args)
+      const scan: Scan = client.scan(helper.namespace, set, scan_args)
       const stream = scan.foreach()
       stream.on('data', (record: AerospikeRecord) => {
         expect(record.bins).to.have.property('a', 1)
@@ -82,7 +93,7 @@ describe('bin projection', function () {
     it('works with scan.results()', async function (){
       // TODO this fails possibly because of a client bug. CLIENT-4648
       this.skip()
-      // const scan: Scan = client.scan(helper.namespace, helper.set, scan_args)
+      // const scan: Scan = client.scan(helper.namespace, set, scan_args)
       // let results = await scan.results()
       // for (const record of results) {
       //   expect(record.bins).to.have.property('a', 1)
@@ -95,20 +106,18 @@ describe('bin projection', function () {
         ops: [Aerospike.maps.getByKey('nested', 'value', Aerospike.maps.returnType.VALUE)]
     }
 
-    it('works with query.foreach()', function (){
-      const query: Query = client.query(helper.namespace, helper.set, args)
-      const stream = query.foreach()
-      stream.on('data', (record: AerospikeRecord) => {
-          expect(record.bins).to.have.property('nested', 10)
-      })
+    it('works with query.foreach()', async function (){
+      const query: Query = client.query(helper.namespace, set, args)
+      const records = await recordsFrom(query.foreach())
+      expect(records).to.have.length(1)
+      expect(records[0].bins).to.have.property('nested', 10)
     })
 
     it('works with query.results()', async function (){
-      const query: Query = client.query(helper.namespace, helper.set, args)
-      let results = await query.results()
-      for (const record of results) {
-          expect(record.bins).to.have.property('nested', 10)
-      }
+      const query: Query = client.query(helper.namespace, set, args)
+      const results = await query.results()
+      expect(results).to.have.length(1)
+      expect(results[0].bins).to.have.property('nested', 10)
     })
 
     const scan_args: ScanOptions = {
@@ -118,7 +127,7 @@ describe('bin projection', function () {
     it('works with scan.foreach()', function (){
       // TODO this fails possibly because of a client bug. CLIENT-4648
       this.skip()
-      const scan: Scan = client.scan(helper.namespace, helper.set, scan_args)
+      const scan: Scan = client.scan(helper.namespace, set, scan_args)
       const stream = scan.foreach()
       stream.on('data', (record: AerospikeRecord) => {
           expect(record.bins).to.have.property('nested', 10)
@@ -128,7 +137,7 @@ describe('bin projection', function () {
     it('works.with scan.results()', async function (){
       // TODO this fails possibly because of a client bug. CLIENT-4648
       this.skip()
-      // const scan: Scan = client.scan(helper.namespace, helper.set, scan_args)
+      // const scan: Scan = client.scan(helper.namespace, set, scan_args)
       // let results = await scan.results()
       // for (const record of results) {
       //     expect(record.bins).to.have.property('nested', 10)
@@ -151,7 +160,7 @@ describe('bin projection', function () {
         ops: [Aerospike.operations.read('a')],
         select: ['a']
       }
-      const query: Query = client.query(helper.namespace, helper.set, args)
+      const query: Query = client.query(helper.namespace, set, args)
       return expectParamError(query.results())
     })
 
@@ -159,13 +168,13 @@ describe('bin projection', function () {
       const args: QueryOptions = {
         ops: [Aerospike.operations.read('a')]
       }
-      const query: Query = client.query(helper.namespace, helper.set, args)
+      const query: Query = client.query(helper.namespace, set, args)
       query.select('a')
       return expectParamError(query.results())
     })
 
     it('rejects a background query', function () {
-      const query: Query = client.query(helper.namespace, helper.set, { select: ['a'] })
+      const query: Query = client.query(helper.namespace, set, { select: ['a'] })
       return expectParamError(query.operate([Aerospike.operations.write('b', 1)]))
     })
 
@@ -174,12 +183,12 @@ describe('bin projection', function () {
         ops: [Aerospike.operations.read('a')],
         select: ['a']
       }
-      const scan: Scan = client.scan(helper.namespace, helper.set, args)
+      const scan: Scan = client.scan(helper.namespace, set, args)
       return expectParamError(scan.results())
     })
 
     it('rejects a background scan', function () {
-      const scan: Scan = client.scan(helper.namespace, helper.set, { select: ['a'] })
+      const scan: Scan = client.scan(helper.namespace, set, { select: ['a'] })
       return expectParamError(scan.operate([Aerospike.operations.write('b', 1)]))
     })
   })
@@ -188,7 +197,7 @@ describe('bin projection', function () {
     const args: QueryOptions = {
       ops: [Aerospike.operations.write('name', 'filter1')]
     }
-    const query: Query = client.query(helper.namespace, helper.set, args)
+    const query: Query = client.query(helper.namespace, set, args)
     let promise = query.results()
     return expect(promise).to.be.rejectedWith(AerospikeError)
   })
@@ -199,7 +208,7 @@ describe('bin projection', function () {
     // const args: ScanOptions = {
     //   ops: [Aerospike.operations.write('name', 'filter1')]
     // }
-    // const scan: Scan = client.scan(helper.namespace, helper.set, args)
+    // const scan: Scan = client.scan(helper.namespace, set, args)
     // let promise = scan.results()
     // return promise.should.be.rejectedWith(AerospikeError)
   })

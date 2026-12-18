@@ -340,6 +340,11 @@ describe('Aerospike.exp.selectByPath', async function () {
 
             })
 
+            // wrapHLL is global: turn it off after the HLL test so later tests get Buffers.
+            afterEach(() => {
+              Aerospike.wrapHLL(false)
+            })
+
             it('use loopVarHLL Expression', async function () {
 
               Aerospike.wrapHLL(true)

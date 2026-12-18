@@ -56,6 +56,12 @@ describe('client.operate() - HyperLogLog operations', function () {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 
+  // wrapHLL is global. Reset it before each test too, in case a test in
+  // another file left it on.
+  beforeEach(() => {
+    Aerospike.wrapHLL(false)
+  })
+
   afterEach(() => {
     Aerospike.wrapHLL(false)
   })
