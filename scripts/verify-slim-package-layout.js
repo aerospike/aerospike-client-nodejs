@@ -57,6 +57,12 @@ function assertPackedMainTarball (mainPath) {
     console.error('slim verify failed: packed package.json missing @aerospike/prebuild-* optionalDependencies')
     process.exit(1)
   }
+  for (const name of prebuildDeps) {
+    if (optional[name] !== packedPkg.version) {
+      console.error(`slim verify failed: ${name}@${optional[name]} must match package version ${packedPkg.version}`)
+      process.exit(1)
+    }
+  }
 }
 
 function main () {
