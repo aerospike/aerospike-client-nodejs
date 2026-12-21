@@ -8,11 +8,11 @@ All notable changes to this project will be documented in this file.
 A query or scan that sets bin names (`select`, or `select()` after it is built) and operations (`ops`) now fails with `ERR_PARAM`: "Operations and bin names are mutually exclusive." Before, it only logged a warning. This applies to foreground and background queries and scans. To get bins as well as operation results, read the bins with `operations.read()` in `ops`.
 * Before (now fails)
   ```
-  const query = client.query('test', 'demo', { select: ['a'], ops: [Aerospike.operations.read('b')] })
+  await client.query('test', 'demo', { select: ['a'], ops: [Aerospike.operations.read('b')] }).results()
   ```
 * After
   ```
-  const query = client.query('test', 'demo', { ops: [Aerospike.operations.read('a'), Aerospike.operations.read('b')] })
+  await client.query('test', 'demo', { ops: [Aerospike.operations.read('a'), Aerospike.operations.read('b')] }).results()
   ```
 
 ### `strings.snipRange()` requires an end
@@ -21,8 +21,8 @@ A query or scan that sets bin names (`select`, or `select()` after it is built) 
 ### String keys with a zero byte get a different digest
 A string key that contains a zero byte is no longer cut at it, so it gets a different digest. A record written earlier under such a key can only be read with the cut key. Keys without a zero byte are not affected.
 
-### Metrics file `mem` is resident memory in bytes
-The `mem` field in the metrics file now reports resident memory (RSS) in bytes instead of virtual memory size in KiB. This comes from the C client 8.0.0 update. The metrics listener snapshot has no `mem` field, so it is not affected.
+### Metrics file `mem` is resident memory in bytes on Linux
+On Linux, the `mem` field in the metrics file now reports resident memory (RSS) in bytes instead of virtual memory size in KiB. On macOS and Windows it already reported resident memory in bytes; values over 4 GiB are now correct there too. This comes from the C client 8.0.0 update. The metrics listener snapshot has no `mem` field, so it is not affected.
 
 ### Client no longer supports macOS 14
 
