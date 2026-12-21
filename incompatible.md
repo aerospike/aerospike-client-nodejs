@@ -21,6 +21,9 @@ A query or scan that sets bin names (`select`, or `select()` after it is built) 
 ### String keys with a zero byte get a different digest
 A string key that contains a zero byte is no longer cut at it, so it gets a different digest. A record written earlier under such a key can only be read with the cut key. Keys without a zero byte are not affected.
 
+### Metrics file `mem` is resident memory in bytes
+The `mem` field in the metrics file now reports resident memory (RSS) in bytes instead of virtual memory size in KiB. This comes from the C client 8.0.0 update. The metrics listener snapshot has no `mem` field, so it is not affected.
+
 ### Client no longer supports macOS 14
 
 ## [6.5.0]
