@@ -22,7 +22,7 @@ A query or scan that sets bin names (`select`, or `select()` after it's built) a
 String keys are no longer cut at a zero byte, so a key that contains one now gets a different digest. A record written earlier under such a key can only be read with the part before the zero byte. Keys without a zero byte aren't affected.
 
 ### Metrics file `mem` is resident memory in bytes on Linux
-On Linux, `mem` in the metrics file is now resident memory (RSS) in bytes. Before, it was virtual memory in KiB. On macOS and Windows it was already resident memory in bytes, but values over 4 GiB were wrong; they're right now. This comes from the C client 8.0.0 update. Metrics listeners don't get a `mem` field, so they aren't affected.
+On Linux, `mem` in the metrics file is now resident memory (RSS) in bytes. Before, it was virtual memory in KiB. On macOS and Windows it was already resident memory in bytes, but values over 4 GiB were wrong. That's fixed. This comes from the C client 8.0.0 update. Metrics listeners don't get a `mem` field, so they aren't affected.
 
 ### macOS 14 is no longer supported
 Supported versions are macOS 15 and 26.

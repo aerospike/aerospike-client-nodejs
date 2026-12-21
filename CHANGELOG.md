@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
   * [CLIENT-5532] `strings.snipRange(bin, start)` without `end` now fails with `ERR_PARAM`. Before, it removed everything to the end of the string. `strings.snip(bin, start)` still does that.
   * [CLIENT-5911] String keys are no longer cut at a zero byte, so a key that contains one now gets a different digest. A record written earlier under such a key can only be read with the part before the zero byte. Keys without a zero byte keep their digest. String keys returned by the server, such as from a query with `policy.key.SEND`, also come back whole.
   * [CLIENT-5827] Dropped macOS 14. Supported versions are macOS 15 and 26.
-  * On Linux, `mem` in the metrics file is now resident memory (RSS) in bytes. Before, it was virtual memory in KiB. On macOS and Windows it was already resident memory in bytes, but values over 4 GiB were wrong; they're right now. This comes from the C client 8.0.0 update. Metrics listeners don't get a `mem` field.
+  * On Linux, `mem` in the metrics file is now resident memory (RSS) in bytes. Before, it was virtual memory in KiB. On macOS and Windows it was already resident memory in bytes, but values over 4 GiB were wrong. That's fixed. This comes from the C client 8.0.0 update. Metrics listeners don't get a `mem` field.
 
 * **New Features**
   * [CLIENT-6092] TLS 1.3. By default the client offers TLS 1.2 and 1.3 and uses the highest version the server allows, so servers without TLS 1.3 keep working. `tls.protocols` accepts `TLSv1.3`, and `all` now includes it. Separate versions with spaces or commas, and prefix each one after the first with `+`, as in `"TLSv1.2 +TLSv1.3"`. `tls.cipherSuite` accepts TLS 1.3 suite names, such as `TLS_AES_256_GCM_SHA384`. A `protocols` or `cipherSuite` value the client can't use fails connect with `ERR_TLS_ERROR` and says why. Over TLS 1.3, a client certificate the server rejects with a certificate alert counts as a failed connection, so a write isn't reported in doubt. `TLSv1` and `TLSv1.1` now log a deprecation warning; they'll be removed in Database 9.0.0.
@@ -45,7 +45,7 @@ All notable changes to this project will be documented in this file.
   * The build scripts now check every download against a SHA-256 hash pinned in the repository, and stop on a mismatch. On Windows the old check never failed, and the libyaml hash was wrong (it was OpenSSL's); both are fixed.
 
 * **Deprecations**
-  * [CLIENT-5736] Server certificate names are now matched per RFC 9525: an IP address matches only IP address SAN entries and a host name only DNS SAN entries, ignoring case, with at most one leftmost wildcard. A certificate that matches only through its common name (CN), or an older wildcard form, still works but logs a deprecation warning once per name. That fallback will be removed in the next major release. Issue certificates with a matching SAN entry.
+  * [CLIENT-5736] Server certificate names are now matched per RFC 9525: an IP address matches only IP address SAN entries and a host name only DNS SAN entries, ignoring case, with at most one leftmost wildcard. A certificate that matches only through its common name (CN), or an older wildcard form, still works but logs a deprecation warning once per name. That fallback will be rejected in a future major release. Issue certificates with a matching SAN entry.
 
 * **Known Limitations**
   * [CLIENT-5736] Pluggable discovery adds no npm dependency: the `dns` and `aws-tags` providers and address translation run in the C client.
