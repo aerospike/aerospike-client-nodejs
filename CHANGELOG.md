@@ -71,6 +71,9 @@ All notable changes to this project will be documented in this file.
   * Bump `aerospike-client-c` to `8f997f9c` (7.6.2, with the 7.6.1 string operations and error details, CLIENT-5378, CLIENT-5454, AER-6957 and CLIENT-5495).
   * Documented how nested string operations and replace-style string expressions are sent, and that several string operations on one bin can return one result per operation.
 
+* **Bug Fixes**
+  * Serializing an `AerospikeError` (for example with `JSON.stringify`, pino or winston) no longer copies the failed command's client and arguments: the command now serializes as `{ key }`. Logging a failed batch duplicated its whole payload, which could exhaust memory, and the client config, including the password, appeared in the output. `error.command` and `error.client` are unchanged. [#1076](https://github.com/aerospike/aerospike-client-nodejs/issues/1076)
+
 * **Documentation**
   * `toInteger`, `toDouble`, `b64Decode` and `toString` (in `strings` and `exp.string`): documented the server errors. A failed conversion, bad UTF-8 or bad base64 fails with `ERR_OP_NOT_APPLICABLE` and a subcode. `toString` takes integer, float, bool, string and blob values, and fails with `ERR_BIN_INCOMPATIBLE_TYPE` for list, map, GeoJSON and HLL.
   * `exp.isTombstone()`: documented that it must map only to the server's tombstone check (`_AS_EXP_CODE_IS_TOMBSTONE`).
