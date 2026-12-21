@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [8.0.0]
 
 ### A query or scan can't set both bin names and operations
-A query or scan that sets bin names (`select`, or `select()` after it is built) and operations (`ops`) now fails with `ERR_PARAM`: "Operations and bin names are mutually exclusive." Before, it only logged a warning. This applies to foreground and background queries and scans. To get bins as well as operation results, read the bins with `operations.read()` in `ops`.
+A query or scan that sets bin names (`select`, or `select()` after it's built) and operations (`ops`) now fails with `ERR_PARAM`: "Operations and bin names are mutually exclusive." Before, it only logged a warning. This covers foreground and background queries and scans. To get bins and operation results together, read the bins with `operations.read()` in `ops`.
 * Before (now fails)
   ```
   await client.query('test', 'demo', { select: ['a'], ops: [Aerospike.operations.read('b')] }).results()
@@ -15,16 +15,17 @@ A query or scan that sets bin names (`select`, or `select()` after it is built) 
   await client.query('test', 'demo', { ops: [Aerospike.operations.read('a'), Aerospike.operations.read('b')] }).results()
   ```
 
-### `strings.snipRange()` requires an end
-`strings.snipRange(bin, start)` without `end` now fails with `ERR_PARAM`. It used to remove through the end of the string. To do that, use `strings.snip(bin, start)`.
+### `strings.snipRange()` needs an end
+`strings.snipRange(bin, start)` without `end` now fails with `ERR_PARAM`. Before, it removed everything to the end of the string. Use `strings.snip(bin, start)` for that.
 
 ### String keys with a zero byte get a different digest
-A string key that contains a zero byte is no longer cut at it, so it gets a different digest. A record written earlier under such a key can only be read with the cut key. Keys without a zero byte are not affected.
+String keys are no longer cut at a zero byte, so a key that contains one now gets a different digest. A record written earlier under such a key can only be read with the part before the zero byte. Keys without a zero byte aren't affected.
 
 ### Metrics file `mem` is resident memory in bytes on Linux
-On Linux, the `mem` field in the metrics file now reports resident memory (RSS) in bytes instead of virtual memory size in KiB. On macOS and Windows it already reported resident memory in bytes; values over 4 GiB are now correct there too. This comes from the C client 8.0.0 update. The metrics listener snapshot has no `mem` field, so it is not affected.
+On Linux, `mem` in the metrics file is now resident memory (RSS) in bytes. Before, it was virtual memory in KiB. On macOS and Windows it was already resident memory in bytes, but values over 4 GiB were wrong; they're right now. This comes from the C client 8.0.0 update. Metrics listeners don't get a `mem` field, so they aren't affected.
 
-### Client no longer supports macOS 14
+### macOS 14 is no longer supported
+Supported versions are macOS 15 and 26.
 
 ## [6.5.0]
 
