@@ -443,6 +443,40 @@ context('Operations', function () {
     })
   })
 
+  describe('bin name length', function () {
+    const longBin: string = 'bin_name_of_16_b' // 16 bytes, max. is 15
+    const operationsWithBin: Array<[string, (bin: string) => any]> = [
+      ['list', (bin) => Aerospike.lists.append(bin, 1)],
+      ['map', (bin) => Aerospike.maps.put(bin, 'k', 'v')]
+    ]
+
+    operationsWithBin.forEach(([type, operation]) => {
+      it(`rejects a ${type} operation on a bin name that is too long`, async function () {
+        const error: any = await client.operate(key, [op.write('int', 1), operation(longBin)])
+          .then(() => null, (error: any) => error)
+
+        expect(error).to.be.instanceof(AerospikeError).with.property('code', status.ERR_PARAM)
+        const record: AerospikeRecord = await client.get(key)
+        expect(record.bins.int).to.equal(123)
+      })
+    })
+
+    it('counts the length of the bin name in bytes', async function () {
+      const error: any = await client.operate(key, [op.write('int', 1), Aerospike.maps.put('é'.repeat(8), 'k', 'v')])
+        .then(() => null, (error: any) => error)
+
+      expect(error).to.be.instanceof(AerospikeError).with.property('code', status.ERR_PARAM)
+    })
+
+    it('accepts a bin name of 15 bytes', async function () {
+      const bin: string = 'bin_name_of_15b'
+      await client.operate(key, [Aerospike.maps.put(bin, 'k', 'v')])
+
+      const record: AerospikeRecord = await client.get(key)
+      expect(record.bins[bin]).to.deep.equal({ k: 'v' })
+    })
+  })
+
   describe('Client#add', function () {
     it('acts as a shortcut for the add operation', function () {
       return client.add(key, { int: 234 })
