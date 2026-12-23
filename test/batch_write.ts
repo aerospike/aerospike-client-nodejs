@@ -155,6 +155,30 @@ describe('client.batchWrite()', function () {
         })
       })
     })
+
+    it('rejects the batch when a bin name in an operation is too long', async function () {
+      const keys: K[] = ['1', '2'].map((id) => new Key(helper.namespace, helper.set, `test/batch_write/${id}`))
+      const batchRecords: BatchWriteRecord[] = [
+        {
+          type: batchType.BATCH_WRITE,
+          key: keys[0],
+          ops: [Aerospike.maps.put('bin_name_of_16_b', 'k', 'v'), op.write('long', 1)]
+        },
+        {
+          type: batchType.BATCH_WRITE,
+          key: keys[1],
+          ops: [op.write('long', 1)]
+        }
+      ]
+
+      const error: any = await client.batchWrite(batchRecords).then(() => null, (error: any) => error)
+
+      expect(error).to.be.instanceof(Aerospike.AerospikeError).with.property('code', status.ERR_PARAM)
+      for (const key of keys) {
+        const record: AerospikeRecord = await client.get(key)
+        expect(record.bins).to.not.have.property('long')
+      }
+    })
   })
 
   context('with BatchPolicy', function () {

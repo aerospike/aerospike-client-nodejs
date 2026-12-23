@@ -56,11 +56,11 @@ NAN_METHOD(AerospikeClient::OperateAsync)
 	key_initalized = true;
 
 	as_operations_init(&operations, ops->Length());
+	operations_initalized = true;
 	if (operations_from_jsarray(&operations, ops, log) != AS_NODE_PARAM_OK) {
 		CmdErrorCallback(cmd, AEROSPIKE_ERR_PARAM, "Operations array invalid");
 		goto Cleanup;
 	}
-	operations_initalized = true;
 
 	if (info[2]->IsObject()) {
 		Local<Object> metadata = info[2].As<Object>();

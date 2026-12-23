@@ -15,6 +15,7 @@
  ******************************************************************************/
 
 #include <cstdint>
+#include <cstring>
 #include <node.h>
 
 #include "operations.h"
@@ -48,6 +49,21 @@ int add_operation(as_operations *ops, uint32_t opcode, Local<Object> params,
 	}
 }
 
+// The C client does not add an operation whose bin name is too long, and the
+// list and map operations ignore its return value, so check the name here.
+static int check_bin_name(Local<Object> obj, const LogInfo *log)
+{
+	Local<Value> bin =
+		Nan::Get(obj, Nan::New("bin").ToLocalChecked()).ToLocalChecked();
+	if (bin->IsString() &&
+		strlen(*Nan::Utf8String(bin)) > AS_BIN_NAME_MAX_LEN) {
+		as_v8_error(log, "Bin name length exceeded (max. %i): %s",
+					AS_BIN_NAME_MAX_LEN, *Nan::Utf8String(bin));
+		return AS_NODE_PARAM_ERR;
+	}
+	return AS_NODE_PARAM_OK;
+}
+
 int operations_from_jsarray(as_operations *ops, Local<Array> arr, LogInfo *log)
 {
 	uint32_t capacity = arr->Length();
@@ -62,6 +78,9 @@ int operations_from_jsarray(as_operations *ops, Local<Array> arr, LogInfo *log)
 	for (uint32_t i = 0; i < capacity; i++) {
 		Local<Object> obj = Nan::Get(arr, i).ToLocalChecked().As<Object>();
 		result = get_uint32_property(&op, obj, "op", log);
+		if (result == AS_NODE_PARAM_OK) {
+			result = check_bin_name(obj, log);
+		}
 		if (result == AS_NODE_PARAM_OK) {
 			result = add_operation(ops, op, obj, log);
 		}
