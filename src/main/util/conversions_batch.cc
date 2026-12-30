@@ -118,7 +118,7 @@ int batch_read_record_from_jsobject(as_batch_records *records,
 			as_v8_error(
 				log,
 				"Parsing ops arguments for batch read record object failed");
-			Nan::ThrowTypeError("Error in parsing the operations");
+			return AS_NODE_PARAM_ERR;
 		}
 	}
 
@@ -202,7 +202,7 @@ int batch_write_record_from_jsobject(as_batch_records *batch_records,
 			as_v8_error(
 				log,
 				"Parsing ops arguments for batch write record object failed");
-			Nan::ThrowTypeError("Error in parsing the operations");
+			return AS_NODE_PARAM_ERR;
 		}
 	}
 

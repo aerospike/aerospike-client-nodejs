@@ -329,4 +329,15 @@ describe('client.batchRead()', function () {
         expect(result?.record).to.be.instanceof(Aerospike.Record)
       })
   })
+
+  it('rejects the batch when a bin name in an operation is too long', async function () {
+    const batchRecords: BatchReadRecord[] = [
+      { key: new Key(helper.namespace, helper.set, 'test/batch_read/1'), ops: [Aerospike.operations.read('i'), Aerospike.maps.size('bin_name_of_16_b')] },
+      { key: new Key(helper.namespace, helper.set, 'test/batch_read/2'), readAllBins: true }
+    ]
+
+    const error: any = await client.batchRead(batchRecords).then(() => null, (error: any) => error)
+
+    expect(error).to.be.instanceof(Aerospike.AerospikeError).with.property('code', Aerospike.status.ERR_PARAM)
+  })
 })
