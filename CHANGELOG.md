@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 * **Bug Fixes**
   * [CLIENT-5695] An exception thrown by a metrics listener no longer becomes an uncaught exception, which ended the process unless the application handled `uncaughtException`. The client now logs it at error level with the listener's name, the metrics call still completes and later listeners are still called. Applications no longer get an `uncaughtException` event for these errors. A listener that returns a rejected promise, such as an `async` listener that throws, is not covered: that is still an unhandled rejection.
+  * [CLIENT-5695] Fixed 32-bit truncation of `commandCount`, `transactionCount`, `retryCount` and latency bucket counts in metrics listeners. Previously, these values wrapped at 2^32, causing 2^32 to be reported as 0. Values below 2^32 are unchanged. Values above `Number.MAX_SAFE_INTEGER` are returned as BigInts. The conversion also preserves the full unsigned 64-bit range for `bytesIn`, `bytesOut`, `errorCount`, `timeoutCount` and `keyBusyCount`, which could previously return negative BigInts at 2^63 or above.
 
 ## [8.0.0]
 * **Breaking Changes**

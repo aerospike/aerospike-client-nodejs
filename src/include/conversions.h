@@ -218,11 +218,11 @@ struct MetricsNsSnapshot {
 	uint64_t error_count;
 	uint64_t timeout_count;
 	uint64_t key_busy_count;
-	std::vector<uint32_t> conn_latency;
-	std::vector<uint32_t> write_latency;
-	std::vector<uint32_t> read_latency;
-	std::vector<uint32_t> batch_latency;
-	std::vector<uint32_t> query_latency;
+	std::vector<uint64_t> conn_latency;
+	std::vector<uint64_t> write_latency;
+	std::vector<uint64_t> read_latency;
+	std::vector<uint64_t> batch_latency;
+	std::vector<uint64_t> query_latency;
 };
 
 struct MetricsNodeSnapshot {
@@ -238,10 +238,10 @@ struct MetricsClusterSnapshot {
 	bool has_app_id;
 	std::string app_id;
 	std::string cluster_name;
-	uint32_t command_count;
+	uint64_t command_count;
 	uint32_t invalid_node_count;
-	uint32_t transaction_count;
-	uint32_t retry_count;
+	uint64_t transaction_count;
+	uint64_t retry_count;
 	double delay_queue_timeout_count;
 	std::vector<std::pair<std::string, std::string>> labels;
 	bool has_event_loop;

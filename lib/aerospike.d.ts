@@ -12063,6 +12063,7 @@ export interface Cluster {
     clusterName: string;
     /**
      * Command count. The value is cumulative and not reset per metrics interval.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     commandCount: number;
     /**
@@ -12083,10 +12084,12 @@ export interface Cluster {
     labels?: { [key: string]: string };
     /**
      * Transaction count. The value is cumulative and not reset per metrics interval.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     transactionCount: number;
     /**
      * Command retry count. There can be multiple retries for a single command. The value is cumulative and not reset per metrics interval.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     retryCount: number;
     /**
@@ -12138,49 +12141,59 @@ export interface NamespaceMetrics {
     ns: string;
      /**
      * Bytes received from the server.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     bytesIn: number;
     /**
      * Bytes sent from the server.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     bytesOut: number;
     /**
      * Command error count since node was initialized. If the error is retryable,
      * multiple errors per command may occur.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     errorCount: number;
     /**
      * Command timeout count since node was initialized. If the timeout is retryable
      * (i.e socket_timeout), multiple timeouts per command may occur.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     timeoutCount: number;
     /**
      * Command key busy error count since node was initialized.
+     * Values above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
      */
     keyBusyCount: number;
     /**
       * Connection latency histogram for a command group.
-      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval
+      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval.
+      * Bucket counts above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
       */
     connLatency: Array<number>;
     /**
       * Write latency histogram for a command group.
-      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval
+      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval.
+      * Bucket counts above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
       */
     writeLatency: Array<number>;
     /**
       * Read latency histogram for a command group.
-      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval
+      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval.
+      * Bucket counts above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
       */
     readLatency: Array<number>;
     /**
       * Batch latency histogram for a command group.
-      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval
+      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval.
+      * Bucket counts above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
       */
     batchLatency: Array<number>;
     /**
       * Query latency histogram for a command group.
-      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval
+      * Latency histogram counts are cumulative and not reset on each metrics snapshot interval.
+      * Bucket counts above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
       */
     queryLatency: Array<number>;
 }
