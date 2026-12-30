@@ -3035,14 +3035,14 @@ describe('Metrics tests', function () {
       }
     }
 
-    // Runs fn with a client whose error log goes to a temporary file.
-    async function withClientLog (fn: (dummyClient: Cli, readLog: () => string) => Promise<void>) {
+    // Runs fn with a client that logs to a temporary file at the given level.
+    async function withClientLog (level: number, fn: (dummyClient: Cli, readLog: () => string) => Promise<void>) {
       const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aerospike-metrics-'))
       const logPath = path.join(logDir, 'client.log')
       const fd = fs.openSync(logPath, 'a')
       let dummyClient: Cli | null = null
       try {
-        dummyClient = await Aerospike.connect(Object.assign({}, helper.config, { log: { level: Aerospike.log.ERROR, file: fd } }))
+        dummyClient = await Aerospike.connect(Object.assign({}, helper.config, { log: { level, file: fd } }))
         await fn(dummyClient, () => fs.readFileSync(logPath, 'utf8'))
       } finally {
         if (dummyClient) {
@@ -3117,7 +3117,7 @@ describe('Metrics tests', function () {
         })
       })
 
-      await withClientLog(async (dummyClient, readLog) => {
+      await withClientLog(Aerospike.log.ERROR, async (dummyClient, readLog) => {
         await dummyClient.enableMetrics(policy)
         await dummyClient.disableMetrics()
         // The disable listener runs after disableMetrics() resolves.
@@ -3145,10 +3145,67 @@ describe('Metrics tests', function () {
         })
       })
 
-      await withClientLog(async (dummyClient, readLog) => {
+      await withClientLog(Aerospike.log.ERROR, async (dummyClient, readLog) => {
         await dummyClient.enableMetrics(policy)
 
         expect(readLog()).to.match(/ERROR.*Enable metrics listener threw an exception: unknown error\n/)
+
+        await dummyClient.disableMetrics()
+        await waitFor(() => disableCalls === 1, 'the disable listener')
+      })
+    })
+
+    it('keeps calling the snapshot listener after it throws', async function () {
+      let snapshotCalls = 0
+      let disableCalls = 0
+
+      const policy: MetricsPolicy = new MetricsPolicy({
+        interval: 1,
+        metricsListeners: new Aerospike.MetricsListeners({
+          enableListener: () => {},
+          snapshotListener: () => {
+            snapshotCalls++
+            if (snapshotCalls === 1) {
+              throw new Error('snapshot listener failed')
+            }
+          },
+          nodeCloseListener: () => {},
+          disableListener: () => { disableCalls++ }
+        })
+      })
+
+      await withClientLog(Aerospike.log.ERROR, async (dummyClient, readLog) => {
+        await dummyClient.enableMetrics(policy)
+        await waitFor(() => snapshotCalls >= 2, 'the second snapshot', 10000)
+
+        // Only the first snapshot threw.
+        expect(readLog().match(/ERROR.*Snapshot metrics listener threw an exception: Error: snapshot listener failed/g)).to.have.lengthOf(1)
+
+        await dummyClient.disableMetrics()
+        await waitFor(() => disableCalls === 1, 'the disable listener')
+      })
+    })
+
+    it('does not convert the thrown value to a string when error logging is off', async function () {
+      let toStringCalls = 0
+      let disableCalls = 0
+
+      const policy: MetricsPolicy = new MetricsPolicy({
+        metricsListeners: new Aerospike.MetricsListeners({
+          enableListener: () => {
+            throw { toString () { toStringCalls++; return 'thrown by the enable listener' } }
+          },
+          snapshotListener: () => {},
+          nodeCloseListener: () => {},
+          disableListener: () => { disableCalls++ }
+        })
+      })
+
+      await withClientLog(Aerospike.log.OFF, async (dummyClient, readLog) => {
+        await dummyClient.enableMetrics(policy)
+
+        expect(toStringCalls).to.equal(0)
+        expect(readLog()).to.equal('')
 
         await dummyClient.disableMetrics()
         await waitFor(() => disableCalls === 1, 'the disable listener')
