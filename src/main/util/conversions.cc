@@ -1797,10 +1797,10 @@ void metrics_cluster_snapshot(as_cluster_s* cluster, as_metrics_policy* policy,
 	out->has_app_id = cluster->app_id != NULL;
 	out->app_id = cluster->app_id ? cluster->app_id : "";
 	out->cluster_name = cluster->cluster_name ? cluster->cluster_name : "";
-	out->command_count = (uint32_t)as_cluster_get_command_count(cluster);
+	out->command_count = as_cluster_get_command_count(cluster);
 	out->invalid_node_count = cluster->invalid_node_count;
-	out->transaction_count = (uint32_t)as_cluster_get_tran_count(cluster);
-	out->retry_count = (uint32_t)as_cluster_get_retry_count(cluster);
+	out->transaction_count = as_cluster_get_tran_count(cluster);
+	out->retry_count = as_cluster_get_retry_count(cluster);
 	out->delay_queue_timeout_count =
 		(double)as_cluster_get_delay_queue_timeout_count(cluster);
 
@@ -1829,6 +1829,17 @@ void metrics_cluster_snapshot(as_cluster_s* cluster, as_metrics_policy* policy,
 	as_nodes_release(nodes);
 }
 
+static Local<Value> metrics_count_to_jsvalue(uint64_t count, const LogInfo *log)
+{
+	if (UMAX_SAFE_INTEGER < count) {
+		as_v8_detail(
+			log, "Integer value outside safe range - returning BigInt");
+		v8::Isolate *isolate = v8::Isolate::GetCurrent();
+		return BigInt::NewFromUnsigned(isolate, count);
+	}
+	return Nan::New((double)count);
+}
+
 void cluster_snapshot_to_jsobject(const MetricsClusterSnapshot* cluster,
 								  Local<Object> v8_cluster, const LogInfo *log)
 {
@@ -1840,10 +1851,10 @@ void cluster_snapshot_to_jsobject(const MetricsClusterSnapshot* cluster,
 	}
 
 	Nan::Set(v8_cluster, Nan::New("clusterName").ToLocalChecked(), Nan::New(cluster->cluster_name).ToLocalChecked());
-	Nan::Set(v8_cluster, Nan::New("commandCount").ToLocalChecked(), Nan::New(cluster->command_count));
+	Nan::Set(v8_cluster, Nan::New("commandCount").ToLocalChecked(), metrics_count_to_jsvalue(cluster->command_count, log));
 	Nan::Set(v8_cluster, Nan::New("invalidNodeCount").ToLocalChecked(), Nan::New(cluster->invalid_node_count));
-	Nan::Set(v8_cluster, Nan::New("transactionCount").ToLocalChecked(), Nan::New(cluster->transaction_count));
-	Nan::Set(v8_cluster, Nan::New("retryCount").ToLocalChecked(), Nan::New(cluster->retry_count));
+	Nan::Set(v8_cluster, Nan::New("transactionCount").ToLocalChecked(), metrics_count_to_jsvalue(cluster->transaction_count, log));
+	Nan::Set(v8_cluster, Nan::New("retryCount").ToLocalChecked(), metrics_count_to_jsvalue(cluster->retry_count, log));
 	Nan::Set(v8_cluster, Nan::New("delayQueueTimeoutCount").ToLocalChecked(), Nan::New(cluster->delay_queue_timeout_count));
 
 	Local<Object> v8_labels = Nan::New<Object>();
@@ -1895,21 +1906,22 @@ as_conn_stats_sum_internal(as_conn_stats* stats, as_async_conn_pool* pool)
 
 
 
-static void latency_snapshot(as_latency *latency, std::vector<uint32_t> *out)
+static void latency_snapshot(as_latency *latency, std::vector<uint64_t> *out)
 {
 	as_latency *buckets = as_latency_reserve(latency);
 	for (uint8_t i = 0; i < buckets->size; i++) {
-		out->push_back((uint32_t)as_latency_get_bucket(buckets, i));
+		out->push_back(as_latency_get_bucket(buckets, i));
 	}
 	as_latency_release(buckets);
 }
 
-static Local<Array> latency_to_jsarray(const std::vector<uint32_t> &buckets)
+static Local<Array> latency_to_jsarray(const std::vector<uint64_t> &buckets,
+									   const LogInfo *log)
 {
 	Nan::EscapableHandleScope scope;
 	Local<Array> v8_buckets = Nan::New<Array>();
 	for (uint32_t i = 0; i < buckets.size(); i++) {
-		Nan::Set(v8_buckets, i, Nan::New(buckets[i]));
+		Nan::Set(v8_buckets, i, metrics_count_to_jsvalue(buckets[i], log));
 	}
 	return scope.Escape(v8_buckets);
 }
@@ -1980,17 +1992,6 @@ void metrics_node_snapshot(as_node_s* node, MetricsNodeSnapshot* out)
 	}
 }
 
-static Local<Value> metrics_count_to_jsvalue(uint64_t count, const LogInfo *log)
-{
-	if (UMAX_SAFE_INTEGER < count) {
-		as_v8_detail(
-			log, "Integer value outside safe range - returning BigInt");
-		v8::Isolate *isolate = v8::Isolate::GetCurrent();
-		return BigInt::New(isolate, count);
-	}
-	return Nan::New((double)count);
-}
-
 static Local<Object> conn_stats_to_jsobject(const as_conn_stats &stats)
 {
 	Local<Object> v8_conn_stats = Nan::New<Object>();
@@ -2018,11 +2019,11 @@ void node_snapshot_to_jsobject(const MetricsNodeSnapshot* node, Local<Object> v8
 		const MetricsNsSnapshot* metrics = &node->metrics[i];
 		Local<Object> v8_ns_metrics = Nan::New<Object>();
 
-		Nan::Set(v8_ns_metrics, Nan::New("connLatency").ToLocalChecked(), latency_to_jsarray(metrics->conn_latency));
-		Nan::Set(v8_ns_metrics, Nan::New("writeLatency").ToLocalChecked(), latency_to_jsarray(metrics->write_latency));
-		Nan::Set(v8_ns_metrics, Nan::New("readLatency").ToLocalChecked(), latency_to_jsarray(metrics->read_latency));
-		Nan::Set(v8_ns_metrics, Nan::New("batchLatency").ToLocalChecked(), latency_to_jsarray(metrics->batch_latency));
-		Nan::Set(v8_ns_metrics, Nan::New("queryLatency").ToLocalChecked(), latency_to_jsarray(metrics->query_latency));
+		Nan::Set(v8_ns_metrics, Nan::New("connLatency").ToLocalChecked(), latency_to_jsarray(metrics->conn_latency, log));
+		Nan::Set(v8_ns_metrics, Nan::New("writeLatency").ToLocalChecked(), latency_to_jsarray(metrics->write_latency, log));
+		Nan::Set(v8_ns_metrics, Nan::New("readLatency").ToLocalChecked(), latency_to_jsarray(metrics->read_latency, log));
+		Nan::Set(v8_ns_metrics, Nan::New("batchLatency").ToLocalChecked(), latency_to_jsarray(metrics->batch_latency, log));
+		Nan::Set(v8_ns_metrics, Nan::New("queryLatency").ToLocalChecked(), latency_to_jsarray(metrics->query_latency, log));
 
 		Nan::Set(v8_ns_metrics, Nan::New("ns").ToLocalChecked(), Nan::New(metrics->ns).ToLocalChecked());
 		Nan::Set(v8_ns_metrics, Nan::New("bytesIn").ToLocalChecked(), metrics_count_to_jsvalue(metrics->bytes_in, log));
