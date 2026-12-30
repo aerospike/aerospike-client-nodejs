@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+* **Bug Fixes**
+  * [CLIENT-5695] An exception thrown by a metrics listener no longer becomes an uncaught exception, which ended the process unless the application handled `uncaughtException`. The client now logs it at error level with the listener's name, the metrics call still completes and later listeners are still called. Applications no longer get an `uncaughtException` event for these errors. A listener that returns a rejected promise, such as an `async` listener that throws, is not covered: that is still an unhandled rejection.
+
 ## [8.0.0]
 * **Breaking Changes**
   * [CLIENT-4542] A query or scan that sets both bin names (`select`) and operations (`ops`) now fails with `ERR_PARAM` ("Operations and bin names are mutually exclusive.") instead of logging a warning. This covers foreground and background queries and scans. Use one or the other.
