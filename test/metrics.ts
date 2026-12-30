@@ -30,11 +30,12 @@ import type { Client as Cli, Node, NamespaceMetrics, ConnectionStats, Cluster, M
 import {MetricsPolicy} from '../lib/aerospike.js'
 import * as Aerospike from '../lib/aerospike.js'; 
 
-import { exec, spawnSync } from 'child_process';
+import { exec, execFile, spawnSync } from 'child_process';
 import * as os from 'os';
 import * as path from 'path';
 import * as util from 'util';
 const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
 
 import { expect, assert } from 'chai';
 
@@ -345,6 +346,49 @@ describe('Metrics tests', function () {
 
           expect(Number(result.stdout.trim())).to.eql(1)
 
+        })
+
+        it('Writes no file when reportDir is an empty string', async function () {
+          // The child moves into its own empty directory, so any metrics file it
+          // writes shows up there. Leaving reportDir out is the control: the
+          // file then goes to the working directory.
+          const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aerospike-metrics-'))
+          const child = `
+            const Aerospike = require(process.cwd())
+            const fs = require('fs')
+            const config = JSON.parse(fs.readFileSync(0, 'utf8'))
+            // Errors go to stderr; the log file of the parent's config is not open here.
+            config.log = { level: Aerospike.log.ERROR }
+            const metricsFiles = () => fs.readdirSync('.')
+              .filter(name => name.startsWith('metrics-') && name.endsWith('.log')).length
+            ;(async () => {
+              // Connect before moving: paths in the config are relative to the starting directory.
+              const client = await Aerospike.connect(config)
+              process.chdir(${JSON.stringify(dir)})
+              await client.enableMetrics(new Aerospike.MetricsPolicy({ reportDir: '' }))
+              await client.disableMetrics()
+              const emptyReportDir = metricsFiles()
+              await client.enableMetrics(new Aerospike.MetricsPolicy({}))
+              await client.disableMetrics()
+              const noReportDir = metricsFiles()
+              await client.close()
+              console.log(JSON.stringify({ emptyReportDir, noReportDir }))
+            })().catch((error) => {
+              console.error(error)
+              process.exit(2)
+            })
+          `
+
+          try {
+            // Not spawnSync: that would block this process while the child runs.
+            const run = execFileAsync(process.execPath, ['-e', child], { timeout: 30000 })
+            run.child.stdin!.end(JSON.stringify(helper.config))
+            const { stdout } = await run
+
+            expect(JSON.parse(stdout)).to.eql({ emptyReportDir: 0, noReportDir: 1 })
+          } finally {
+            fs.rmSync(dir, { recursive: true, force: true })
+          }
         })
 
       })
@@ -2817,26 +2861,6 @@ describe('Metrics tests', function () {
           }
           catch(error: any){
 
-            expect(error.message).to.eql("Metrics policy parameter invalid")
-            expect(error.code).to.eql(-2)
-          }
-          await client.disableMetrics()
-        })
-
-
-        it('fail when an empty value is given', async function () { 
-          let value = '';
-
-          let policy: MetricsPolicy = new MetricsPolicy({
-              reportDir: value,
-            }
-          )
-
-          try{
-            await client.enableMetrics(policy)
-            assert.fail("AN ERROR SHOULD BE CAUGHT")
-          }
-          catch(error: any){
             expect(error.message).to.eql("Metrics policy parameter invalid")
             expect(error.code).to.eql(-2)
           }
