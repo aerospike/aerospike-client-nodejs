@@ -57,6 +57,20 @@ describe('Dynamic Config tests', async function () {
 
   const dyn_config_path_metrics_disabled = "./test/dyn_config_metrics_disabled.yml"
 
+  // The client logs a config file it cannot open and connects without it,
+  // so a wrong path here would otherwise go unnoticed.
+  before(function () {
+    for (const configPath of [
+      dyn_config_path,
+      dyn_config_path_edit,
+      dyn_config_path_permissions,
+      dyn_config_path_send_key_true,
+      dyn_config_path_metrics_disabled
+    ]) {
+      expect(fs.existsSync(configPath), `dynamic config file not found: ${configPath}`).to.be.true
+    }
+  })
+
 
 
 
@@ -229,9 +243,24 @@ describe('Dynamic Config tests', async function () {
               interval: 1000
             }
 
+            // When metrics get enabled, the enable listener runs before
+            // enableMetrics() resolves. The config file disables metrics, so
+            // it must not run.
+            let enableListenerCalled = false
+
+            const policy = new Aerospike.MetricsPolicy({
+              metricsListeners: new Aerospike.MetricsListeners({
+                enableListener: () => { enableListenerCalled = true },
+                snapshotListener: () => {},
+                nodeCloseListener: () => {},
+                disableListener: () => {}
+              })
+            })
+
             let dummyClient = await Aerospike.connect(config)
             try{
-              await dummyClient.enableMetrics()
+              await dummyClient.enableMetrics(policy)
+              expect(enableListenerCalled, 'enableMetrics() enabled metrics, which the config file disables').to.be.false
             }
             finally{
               await dummyClient.close()
