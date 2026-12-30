@@ -55,7 +55,7 @@ describe('Dynamic Config tests', async function () {
 
   const dyn_config_path_send_key_true = "./test/dyn_config_send_key_true.yml"
 
-  const dyn_config_path_metrics_disabled = "./test/dyn_config_path_metrics_disabled.yml"
+  const dyn_config_path_metrics_disabled = "./test/dyn_config_metrics_disabled.yml"
 
 
 
