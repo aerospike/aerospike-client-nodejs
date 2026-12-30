@@ -630,12 +630,8 @@ int get_optional_report_dir_property(char **report_dir, bool *defined, int* size
 					prop);
 			return AS_NODE_PARAM_ERR;
 		}
-		else if(v8_string_report_dir->Length() <= 0){
-			as_v8_error(log, "Property error: %s must not be empty",
-					prop);
-			return AS_NODE_PARAM_ERR;
-		}
 		else{
+			// An empty string is allowed: it asks for no metrics file.
 			*size = (v8_string_report_dir->Length() + 1);
 		}
 		*report_dir = (char *)malloc(*size);

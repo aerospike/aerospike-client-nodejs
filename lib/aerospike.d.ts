@@ -3036,11 +3036,15 @@ export namespace policy {
          * will be used, which writes the metrics snapshot to a file which can later be read and forwarded to 
          * OpenTelemetry by a separate offline application. Otherwise, use all listeners set in the class instance.
          * The listener could be overridden to send the metrics snapshot directly to OpenTelemetry.
+         * The default listener writes no file when `reportDir` is an empty string.
          */
         public MetricsListeners?: MetricsListeners;
         /**
          * Directory path to write metrics log files for listeners that write logs.
          * Maximum path size is 256 characters.
+         * An empty string disables metrics file output. The default report directory
+         * is the current working directory. A dynamic configuration file can
+         * override this value.
          */
         public reportDir?: string;
         /**
@@ -11996,10 +12000,14 @@ export interface MetricsPolicyOptions {
      * will be used, which writes the metrics snapshot to a file which can later be read and forwarded to 
      * OpenTelemetry by a separate offline application. Otherwise, use all listeners set in the class instance.
      * The listener could be overridden to send the metrics snapshot directly to OpenTelemetry.
+     * The default listener writes no file when `reportDir` is an empty string.
      */
     metricsListeners?: MetricsListeners;
     /**
      * Directory path to write metrics log files for listeners that write logs.
+     * An empty string disables metrics file output. The default report directory
+     * is the current working directory. A dynamic configuration file can
+     * override this value.
      */
     reportDir?: string;
     /**
