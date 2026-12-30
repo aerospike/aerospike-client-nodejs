@@ -30,7 +30,9 @@ import type { Client as Cli, Node, NamespaceMetrics, ConnectionStats, Cluster, M
 import {MetricsPolicy} from '../lib/aerospike.js'
 import * as Aerospike from '../lib/aerospike.js'; 
 
-import { exec } from 'child_process';
+import { exec, spawnSync } from 'child_process';
+import * as os from 'os';
+import * as path from 'path';
 import * as util from 'util';
 const execAsync = util.promisify(exec);
 
@@ -91,16 +93,6 @@ describe('Metrics tests', function () {
 
   function emptyClusterListener(cluster: Cluster) {
 
-  }
-
-  function enable_throw_exc() {
-    throw new Error(`enable threw an error`)
-  }
-
-
-
-  function disable_throw_exc( Cluster: any ){
-    throw new Error(`disable threw an error`)
   }
 
   let clusterFromDisableListener: any = null
@@ -3031,6 +3023,140 @@ describe('Metrics tests', function () {
   
   })
 
+  context('A listener that throws', function () {
+
+    async function waitFor (condition: () => boolean, what: string, timeoutMs: number = 5000) {
+      const deadline = Date.now() + timeoutMs
+      while (!condition()) {
+        if (Date.now() > deadline) {
+          throw new Error(`timed out waiting for ${what}`)
+        }
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+    }
+
+    // Runs fn with a client whose error log goes to a temporary file.
+    async function withClientLog (fn: (dummyClient: Cli, readLog: () => string) => Promise<void>) {
+      const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aerospike-metrics-'))
+      const logPath = path.join(logDir, 'client.log')
+      const fd = fs.openSync(logPath, 'a')
+      let dummyClient: Cli | null = null
+      try {
+        dummyClient = await Aerospike.connect(Object.assign({}, helper.config, { log: { level: Aerospike.log.ERROR, file: fd } }))
+        await fn(dummyClient, () => fs.readFileSync(logPath, 'utf8'))
+      } finally {
+        if (dummyClient) {
+          await dummyClient.close()
+        }
+        fs.closeSync(fd)
+        fs.rmSync(logDir, { recursive: true, force: true })
+      }
+    }
+
+    it('does not end the process when the enable listener throws', function () {
+      // Runs in its own process, where nothing handles an uncaught exception.
+      const child = `
+        const Aerospike = require(process.cwd())
+        const config = JSON.parse(require('fs').readFileSync(0, 'utf8'))
+        // Errors go to stderr; the log file of the parent's config is not open here.
+        config.log = { level: Aerospike.log.ERROR }
+        ;(async () => {
+          let disableListenerCalled = false
+          const client = await Aerospike.connect(config)
+          const policy = new Aerospike.MetricsPolicy({
+            metricsListeners: new Aerospike.MetricsListeners({
+              enableListener: () => { throw new Error('enable listener failed') },
+              snapshotListener: () => {},
+              nodeCloseListener: () => {},
+              disableListener: () => { disableListenerCalled = true }
+            })
+          })
+          await client.enableMetrics(policy)
+          console.log('enableMetrics resolved')
+          await client.disableMetrics()
+          console.log('disableMetrics resolved')
+          // The disable listener runs after disableMetrics() resolves.
+          const deadline = Date.now() + 5000
+          while (!disableListenerCalled && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 10))
+          }
+          console.log('disable listener called: ' + disableListenerCalled)
+          await client.close()
+        })().catch((error) => {
+          console.error(error)
+          process.exit(2)
+        })
+      `
+
+      const result = spawnSync(process.execPath, ['-e', child], {
+        input: JSON.stringify(helper.config),
+        encoding: 'utf8',
+        timeout: 30000
+      })
+
+      expect(result.status, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).to.equal(0)
+      expect(result.stdout).to.contain('enableMetrics resolved')
+      expect(result.stdout).to.contain('disableMetrics resolved')
+      expect(result.stdout).to.contain('disable listener called: true')
+      expect(result.stderr).to.match(/ERROR.*Enable metrics listener threw an exception: Error: enable listener failed/)
+    })
+
+    it('logs a throwing disable listener and metrics can be enabled again', async function () {
+      let enableCalls = 0
+      let disableCalls = 0
+
+      const policy: MetricsPolicy = new MetricsPolicy({
+        metricsListeners: new Aerospike.MetricsListeners({
+          enableListener: () => { enableCalls++ },
+          snapshotListener: () => {},
+          nodeCloseListener: () => {},
+          disableListener: () => {
+            disableCalls++
+            throw new Error('disable listener failed')
+          }
+        })
+      })
+
+      await withClientLog(async (dummyClient, readLog) => {
+        await dummyClient.enableMetrics(policy)
+        await dummyClient.disableMetrics()
+        // The disable listener runs after disableMetrics() resolves.
+        await waitFor(() => disableCalls === 1, 'the disable listener')
+
+        expect(readLog()).to.match(/ERROR.*Disable metrics listener threw an exception: Error: disable listener failed/)
+
+        await dummyClient.enableMetrics(policy)
+        expect(enableCalls).to.equal(2)
+        await dummyClient.disableMetrics()
+        await waitFor(() => disableCalls === 2, 'the second disable listener')
+      })
+    })
+
+    it('logs "unknown error" when the thrown value cannot be converted to a string', async function () {
+      let disableCalls = 0
+
+      const policy: MetricsPolicy = new MetricsPolicy({
+        metricsListeners: new Aerospike.MetricsListeners({
+          // Converting a Symbol to a string throws.
+          enableListener: () => { throw Symbol('thrown by the enable listener') },
+          snapshotListener: () => {},
+          nodeCloseListener: () => {},
+          disableListener: () => { disableCalls++ }
+        })
+      })
+
+      await withClientLog(async (dummyClient, readLog) => {
+        await dummyClient.enableMetrics(policy)
+
+        expect(readLog()).to.match(/ERROR.*Enable metrics listener threw an exception: unknown error\n/)
+
+        await dummyClient.disableMetrics()
+        await waitFor(() => disableCalls === 1, 'the disable listener')
+      })
+    })
+
+  })
+
   context('Typescript definition tests', function () { 
 
     context('metricsPolicy', function () {
@@ -3333,49 +3459,3 @@ describe('Metrics tests', function () {
     })
   })
 })
-  
-  /*
-  //The errors are thrown in an asynchronous context rather than as a return value. If the implementation is changed, these tests can be added
-
-  it('enable metric throws exception', async function () {
-    let listeners: MetricsListeners = new Aerospike.MetricsListeners(
-      {
-        enableListener: enable_throw_exc,
-        disableListener,
-        nodeCloseListener,
-        snapshotListener
-      }
-    )
-
-    let policy: MetricsPolicy = new MetricsPolicy({
-        metricsListeners: listeners,
-      }
-    )
-
-    //expect(await client.enableMetrics(policy)).to.throw("ERROR HERE")
-
-  })
-
-  it('disable metric throws exception', async function () {
-    let listeners: MetricsListeners = new Aerospike.MetricsListeners(
-      {
-        enableListener,
-        disableListener: disable_throw_exc,
-        nodeCloseListener,
-        snapshotListener
-      }
-    )
-
-    let policy: MetricsPolicy = new MetricsPolicy({
-        metricsListeners: listeners,
-      }
-    )
-    await client.enableMetrics(policy)
-
-    //expect(await client.disableMetrics()).to.throw("ERROR HERE")
-    await new Promise(r => setTimeout(r, 3000));
-
-
-  })
-*/
-

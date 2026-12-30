@@ -99,7 +99,11 @@ void MetricsCommand::Invoke(Nan::Persistent<v8::Function> &callback, const char 
 
 	runInAsyncScope(Nan::GetCurrentContext()->Global(), cb, argc, argv);
 	if (try_catch.HasCaught()) {
-		Nan::FatalException(try_catch);
+		// A listener that throws must not take the process down.
+		// The text is only valid when the conversion to a string worked.
+		Nan::Utf8String message(try_catch.Exception());
+		as_v8_error(log, "%s metrics listener threw an exception: %s", name,
+					message.length() > 0 ? *message : "unknown error");
 	}
 }
 
