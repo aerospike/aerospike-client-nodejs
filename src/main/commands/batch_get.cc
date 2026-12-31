@@ -28,6 +28,7 @@ extern "C" {
 #include <aerospike/as_key.h>
 #include <aerospike/as_record.h>
 #include <aerospike/aerospike_batch.h>
+#include <aerospike/as_metrics_internal.h>
 }
 
 using namespace v8;
@@ -37,10 +38,13 @@ class BatchGetCommand : public AerospikeCommand {
 	BatchGetCommand(AerospikeClient *client, Local<Function> callback_)
 		: AerospikeCommand("BatchGet", client, callback_)
 	{
+		as_batch_init(&batch, 0);
 	}
 
 	~BatchGetCommand()
 	{
+		// Also for a command that failed validation and so never ran.
+		as_batch_destroy(&batch);
 		if (policy != NULL)
 			cf_free(policy);
 		if (results != NULL)
@@ -120,11 +124,12 @@ static void execute(uv_work_t *req)
 
 	as_v8_debug(log, "Executing BatchGet command for %d keys",
 				cmd->batch.keys.size);
-	if (aerospike_batch_get(cmd->as, &cmd->err, cmd->policy, &cmd->batch,
-							batch_get_callback, cmd) != AEROSPIKE_OK) {
+	if (aerospike_batch_get_internal(cmd->as, &cmd->err, cmd->policy, &cmd->batch,
+									 batch_get_callback, cmd) != AEROSPIKE_OK) {
 		cmd->results = NULL;
 		cmd->results_len = 0;
 	}
+	cmd->CountDeferredCall();
 	as_batch_destroy(&cmd->batch);
 	if (cmd->policy && cmd->policy->base.filter_exp) {
 		as_exp_destroy(cmd->policy->base.filter_exp);

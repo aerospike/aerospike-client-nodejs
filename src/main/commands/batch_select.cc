@@ -28,6 +28,7 @@ extern "C" {
 #include <aerospike/as_key.h>
 #include <aerospike/as_record.h>
 #include <aerospike/aerospike_batch.h>
+#include <aerospike/as_metrics_internal.h>
 #include <aerospike/as_status.h>
 }
 
@@ -38,10 +39,13 @@ class BatchSelectCommand : public AerospikeCommand {
 	BatchSelectCommand(AerospikeClient *client, Local<Function> callback_)
 		: AerospikeCommand("BatchSelect", client, callback_)
 	{
+		as_batch_init(&batch, 0);
 	}
 
 	~BatchSelectCommand()
 	{
+		// Also for a command that failed validation and so never ran.
+		as_batch_destroy(&batch);
 		if (policy != NULL)
 			cf_free(policy);
 		if (results != NULL)
@@ -136,12 +140,13 @@ static void execute(uv_work_t *req)
 
 	as_v8_debug(log, "Executing BatchSelect command for %d keys",
 				cmd->batch.keys.size);
-	if (aerospike_batch_get_bins(cmd->as, &cmd->err, cmd->policy, &cmd->batch,
-								 (const char **)cmd->bins, cmd->bins_len,
-								 batch_select_callback, cmd) != AEROSPIKE_OK) {
+	if (aerospike_batch_get_bins_internal(cmd->as, &cmd->err, cmd->policy, &cmd->batch,
+										  (const char **)cmd->bins, cmd->bins_len,
+										  batch_select_callback, cmd) != AEROSPIKE_OK) {
 		cmd->results = NULL;
 		cmd->results_len = 0;
 	}
+	cmd->CountDeferredCall();
 	as_batch_destroy(&cmd->batch);
 	if (cmd->policy && cmd->policy->base.filter_exp) {
 		as_exp_destroy(cmd->policy->base.filter_exp);

@@ -30,7 +30,8 @@ class AerospikeCommand : public Nan::AsyncResource {
 	AerospikeCommand(std::string name, AerospikeClient *client,
 					 v8::Local<v8::Function> callback_)
 		: Nan::AsyncResource(("aerospike:" + name + "Command").c_str()),
-		  as(client->as), log_info(*client->log), log(&log_info), cmd(name)
+		  client(client), as(client->as), log_info(*client->log), log(&log_info),
+		  cmd(name)
 	{
 		as_error_init(&err);
 		callback.Reset(callback_);
@@ -51,6 +52,9 @@ class AerospikeCommand : public Nan::AsyncResource {
 							   ...);
 	bool IsError();
 	bool CanExecute();
+	// Usage metrics of a call that ran a synchronous C function on a worker
+	// thread: one deferred call, whether or not it succeeded.
+	void CountDeferredCall();
 
 	v8::Local<v8::Value> Callback(const int argc, v8::Local<v8::Value> argv[]);
 	v8::Local<v8::Value> ErrorCallback();
@@ -59,6 +63,8 @@ class AerospikeCommand : public Nan::AsyncResource {
 									   const char *file, uint32_t line,
 									   const char *fmt, ...);
 
+	// Kept alive by the JavaScript command until its callback has run.
+	AerospikeClient *client;
 	aerospike *as;
 	as_error err;
 	// A copy, so a command still in flight when the client closes can log.

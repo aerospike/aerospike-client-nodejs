@@ -26,6 +26,7 @@
 #include "conversions.h"
 #include "js_bridge.h"
 #include "client.h"
+#include "metrics.h"
 
 extern "C" {
 #include <aerospike/as_config.h>
@@ -1100,6 +1101,14 @@ int config_from_jsobject(as_config *config, Local<Object> configObj, AerospikeCl
 												  client->enable_callback, client->snapshot_callback, client->node_close_callback,
 												  client->disable_callback, true, log)) != AS_NODE_PARAM_OK) {
 				goto Cleanup;
+			}
+			// The config file can enable metrics without an enableMetrics()
+			// call, so the listeners need their context from the start.
+			if (policies->metrics.metrics_listeners.enable_listener) {
+				MetricsContext *context = MetricsContext::For(client);
+				if (context) {
+					policies->metrics.metrics_listeners.udata = context->ConfigUdata();
+				}
 			}
 		}
 

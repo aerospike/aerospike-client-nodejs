@@ -17,6 +17,14 @@
 async function runExample ({ client, console }) {
   await client.enableMetrics({ interval: 2 })
   await new Promise(resolve => setTimeout(resolve, 500))
+
+  // undefined only after the client is closed.
+  const snapshot = await client.metricsSnapshot()
+  if (snapshot) {
+    console.info('Metrics at %s: enabled=%s, nodes=%d, commands=%s',
+      snapshot.timestamp, snapshot.metricsEnabled, snapshot.nodes.length, snapshot.commandCount)
+  }
+
   await client.disableMetrics()
   console.info('Client metrics enabled and disabled')
 }

@@ -16,10 +16,10 @@
 
 
 #include <cstdint>
+#include <mutex>
 #include "client.h"
 #include "command.h"
-
-
+#include "metrics.h"
 
 extern "C" {
 #include <aerospike/as_metrics.h>
@@ -39,7 +39,20 @@ NAN_METHOD(AerospikeClient::DisableMetrics)
 
 	LogInfo *log = cmd->log;
 
-	aerospike_disable_metrics(client->as, &cmd->err);
+	{
+		// Waits for an enableMetrics() call that is running on a worker thread.
+		std::lock_guard<std::mutex> guard(client->metrics_lock);
+
+		// close() frees the C client, and metrics are off then.
+		if (!client->metrics_closed) {
+			aerospike_disable_metrics(client->as, &cmd->err);
+
+			MetricsContext *context = client->metrics_context;
+			if (context) {
+				context->PolicyChanged(0);
+			}
+		}
+	}
 
 	if (cmd->err.code == AEROSPIKE_METRICS_CONFLICT) {
 		as_v8_warn(log, cmd->err.message);

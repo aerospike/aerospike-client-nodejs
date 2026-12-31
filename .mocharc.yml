@@ -7,6 +7,7 @@ spec:
   - "test/vector/*.ts"
   - "test/discovery/*.ts"
   - "test/tls/*.ts"
+  - "test/metrics/*.ts"
   - "test/exp_conversion/equivalence.ts"
 node-option:
   - "import=tsx"

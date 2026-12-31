@@ -1,0 +1,16 @@
+metadata:
+  app_name: metricsSnapshotUsage
+  generation: 1
+  version: 0.0.1
+dynamic:
+  metrics:
+    enabled: true
+    exporter: none
+    extended:
+      operational:
+        enabled: true
+      usage:
+        enabled: true
+static:
+  client:
+    config_interval: 1000

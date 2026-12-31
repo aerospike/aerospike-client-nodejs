@@ -1787,8 +1787,7 @@ int recordmeta_from_jsobject(as_record *rec, Local<Object> obj,
 	return AS_NODE_PARAM_OK;
 }
 
-void metrics_cluster_snapshot(as_cluster_s* cluster, as_metrics_policy* policy,
-							  MetricsClusterSnapshot* out)
+void metrics_cluster_snapshot(as_cluster_s* cluster, MetricsClusterSnapshot* out)
 {
 	out->has_app_id = cluster->app_id != NULL;
 	out->app_id = cluster->app_id ? cluster->app_id : "";
@@ -1799,13 +1798,6 @@ void metrics_cluster_snapshot(as_cluster_s* cluster, as_metrics_policy* policy,
 	out->retry_count = as_cluster_get_retry_count(cluster);
 	out->delay_queue_timeout_count =
 		(double)as_cluster_get_delay_queue_timeout_count(cluster);
-
-	if (policy && policy->labels) {
-		for (uint32_t i = 0; i < policy->labels->size; ++i) {
-			as_metrics_label* label = (as_metrics_label *) as_vector_get(policy->labels, i);
-			out->labels.push_back(std::make_pair(std::string(label->name), std::string(label->value)));
-		}
-	}
 
 	// Node registers a single event loop.
 	out->has_event_loop = as_event_loop_size > 0;
@@ -1825,7 +1817,7 @@ void metrics_cluster_snapshot(as_cluster_s* cluster, as_metrics_policy* policy,
 	as_nodes_release(nodes);
 }
 
-static Local<Value> metrics_count_to_jsvalue(uint64_t count, const LogInfo *log)
+Local<Value> metrics_count_to_jsvalue(uint64_t count, const LogInfo *log)
 {
 	if (UMAX_SAFE_INTEGER < count) {
 		as_v8_detail(
@@ -1855,7 +1847,8 @@ void cluster_snapshot_to_jsobject(const MetricsClusterSnapshot* cluster,
 
 	Local<Object> v8_labels = Nan::New<Object>();
 	for (const auto &label : cluster->labels) {
-		Nan::Set(v8_labels, Nan::New(label.first).ToLocalChecked(), Nan::New(label.second).ToLocalChecked());
+		// An own property, whatever the name: a plain set drops "__proto__".
+		Nan::DefineOwnProperty(v8_labels, Nan::New(label.first).ToLocalChecked(), Nan::New(label.second).ToLocalChecked());
 	}
 	Nan::Set(v8_cluster, Nan::New("labels").ToLocalChecked(), v8_labels);
 
@@ -2493,11 +2486,24 @@ int batch_from_jsarray(as_batch *batch, Local<Array> arr, const LogInfo *log)
 {
 	uint32_t len = arr->Length();
 	as_batch_init(batch, len);
+	// The C client does not clear the keys, and destroying a key that was
+	// never set frees whatever its memory holds. A cleared key is safe.
+	if (len > 0) {
+		if (!batch->keys.entries) {
+			as_v8_error(log, "No memory for %d batch keys", len);
+			as_batch_init(batch, 0);
+			return AS_NODE_PARAM_ERR;
+		}
+		memset(batch->keys.entries, 0, sizeof(as_key) * len);
+	}
 	for (uint32_t i = 0; i < len; i++) {
 		Local<Object> key = Nan::Get(arr, i).ToLocalChecked().As<Object>();
 		if (key_from_jsobject(as_batch_keyat(batch, i), key, log) !=
 			AS_NODE_PARAM_OK) {
 			as_v8_error(log, "Parsing batch key [%d] failed", i);
+			// Leave an empty batch behind, which is safe to destroy again.
+			as_batch_destroy(batch);
+			as_batch_init(batch, 0);
 			return AS_NODE_PARAM_ERR;
 		}
 	}
