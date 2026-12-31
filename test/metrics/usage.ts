@@ -221,18 +221,27 @@ describe('metrics usage counters', function () {
       expect(counts.background, 'apiBackground').to.equal(0)
     }
 
-    const notKeys = [{ not: 'a key' }] as any
+    const notAKey = { not: 'a key' }
+    // A key that is not a key, alone and at the start, middle and end of an array.
+    const badKeyArrays: any[] = [
+      [notAKey],
+      [notAKey, keys[0], keys[1]],
+      [keys[0], notAKey, keys[1]],
+      [keys[0], keys[1], notAKey]
+    ]
 
     it('does not count a batch call whose keys are not an array', async function () {
       await expectNotCounted(() => client.batchGet('not an array' as any))
     })
 
-    it('does not count any batch call with a key that is not a key', async function () {
-      await expectNotCounted(() => client.batchGet(notKeys))
-      await expectNotCounted(() => client.batchSelect(notKeys, ['i']))
-      await expectNotCounted(() => client.batchExists(notKeys))
-      await expectNotCounted(() => client.batchApply(notKeys, { module: 'udf', funcname: 'withoutArguments' }))
-      await expectNotCounted(() => client.batchRemove(notKeys))
+    it('rejects and does not count any batch call with a key that is not a key', async function () {
+      for (const notKeys of badKeyArrays) {
+        await expectNotCounted(() => client.batchGet(notKeys))
+        await expectNotCounted(() => client.batchSelect(notKeys, ['i']))
+        await expectNotCounted(() => client.batchExists(notKeys))
+        await expectNotCounted(() => client.batchApply(notKeys, { module: 'udf', funcname: 'withoutArguments' }))
+        await expectNotCounted(() => client.batchRemove(notKeys))
+      }
     })
   })
 

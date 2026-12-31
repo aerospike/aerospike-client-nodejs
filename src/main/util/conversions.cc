@@ -2486,11 +2486,19 @@ int batch_from_jsarray(as_batch *batch, Local<Array> arr, const LogInfo *log)
 {
 	uint32_t len = arr->Length();
 	as_batch_init(batch, len);
+	// The C client does not clear the keys, and destroying a key that was
+	// never set frees whatever its memory holds. A cleared key is safe.
+	if (len > 0) {
+		memset(batch->keys.entries, 0, sizeof(as_key) * len);
+	}
 	for (uint32_t i = 0; i < len; i++) {
 		Local<Object> key = Nan::Get(arr, i).ToLocalChecked().As<Object>();
 		if (key_from_jsobject(as_batch_keyat(batch, i), key, log) !=
 			AS_NODE_PARAM_OK) {
 			as_v8_error(log, "Parsing batch key [%d] failed", i);
+			// Leave an empty batch behind, which is safe to destroy again.
+			as_batch_destroy(batch);
+			as_batch_init(batch, 0);
 			return AS_NODE_PARAM_ERR;
 		}
 	}

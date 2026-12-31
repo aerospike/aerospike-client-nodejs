@@ -39,10 +39,13 @@ class BatchSelectCommand : public AerospikeCommand {
 	BatchSelectCommand(AerospikeClient *client, Local<Function> callback_)
 		: AerospikeCommand("BatchSelect", client, callback_)
 	{
+		as_batch_init(&batch, 0);
 	}
 
 	~BatchSelectCommand()
 	{
+		// Also for a command that failed validation and so never ran.
+		as_batch_destroy(&batch);
 		if (policy != NULL)
 			cf_free(policy);
 		if (results != NULL)

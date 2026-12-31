@@ -38,10 +38,13 @@ class BatchExistsCommand : public AerospikeCommand {
 	BatchExistsCommand(AerospikeClient *client, Local<Function> callback_)
 		: AerospikeCommand("BatchExists", client, callback_)
 	{
+		as_batch_init(&batch, 0);
 	}
 
 	~BatchExistsCommand()
 	{
+		// Also for a command that failed validation and so never ran.
+		as_batch_destroy(&batch);
 		if (policy != NULL)
 			cf_free(policy);
 		if (results != NULL)
