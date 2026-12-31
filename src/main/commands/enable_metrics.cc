@@ -57,13 +57,13 @@ static void *prepare(const Nan::FunctionCallbackInfo<Value> &info)
 							   "Metrics policy parameter invalid");
 		}
 		if (app->policy->metrics_listeners.enable_listener) {
-			if (!client->metrics_context && !client->closed) {
-				client->metrics_context = new MetricsContext(client);
+			MetricsContext *context = MetricsContext::For(client);
+			if (context) {
+				cmd->session = context->AddSession(app);
+				app->policy->metrics_listeners.udata = reinterpret_cast<void *>(cmd->session);
 			}
-			app->policy->metrics_listeners.udata = client->metrics_context;
 		}
 	}
-	cmd->context = client->metrics_context;
 	return cmd;
 }
 
@@ -90,10 +90,15 @@ static void respond(uv_work_t *req, int status)
 	MetricsCommand *cmd = reinterpret_cast<MetricsCommand *>(req->data);
 	LogInfo *log = cmd->log;
 
-	// Run the enable listener, queued while enabling, before enableMetrics()
-	// completes.
-	if (cmd->client->metrics_context) {
-		cmd->client->metrics_context->Deliver();
+	MetricsContext *context = cmd->client->metrics_context;
+	if (context) {
+		if (cmd->session && !cmd->ran) {
+			// The C client never got the policy.
+			context->RemoveSession(cmd->session);
+		}
+		// Run the enable listener, queued while enabling, before
+		// enableMetrics() completes.
+		context->Deliver();
 	}
 
 	if (cmd->err.code == AEROSPIKE_METRICS_CONFLICT) {

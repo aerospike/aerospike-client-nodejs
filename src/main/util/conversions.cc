@@ -2489,6 +2489,11 @@ int batch_from_jsarray(as_batch *batch, Local<Array> arr, const LogInfo *log)
 	// The C client does not clear the keys, and destroying a key that was
 	// never set frees whatever its memory holds. A cleared key is safe.
 	if (len > 0) {
+		if (!batch->keys.entries) {
+			as_v8_error(log, "No memory for %d batch keys", len);
+			as_batch_init(batch, 0);
+			return AS_NODE_PARAM_ERR;
+		}
 		memset(batch->keys.entries, 0, sizeof(as_key) * len);
 	}
 	for (uint32_t i = 0; i < len; i++) {

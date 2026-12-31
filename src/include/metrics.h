@@ -4,6 +4,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "command.h"
@@ -14,8 +15,8 @@ enum MetricsEventType {
 	METRICS_EVENT_SNAPSHOT,
 	METRICS_EVENT_NODE_CLOSE,
 	METRICS_EVENT_DISABLE,
-	// No listener call: the listeners of an enableMetrics(policy) call are
-	// no longer needed.
+	// No listener call: the C client no longer keeps the listeners of an
+	// enableMetrics(policy) call.
 	METRICS_EVENT_SESSION_END
 };
 
@@ -38,13 +39,11 @@ struct MetricsAppPolicy {
 // event-loop thread.
 struct MetricsEvent {
 	MetricsEventType type;
-	bool is_config;
+	// The enableMetrics(policy) call whose listeners it is for, or 0 for the
+	// listeners of the client config.
+	uintptr_t session;
 	MetricsClusterSnapshot* cluster;
 	MetricsNodeSnapshot* node;
-	// Set on the enable event of an enableMetrics(policy) call: the listeners
-	// that this and the following events are for. Owned by the event until
-	// it is delivered.
-	MetricsAppPolicy* app_policy;
 };
 
 // One enableMetrics() call.
@@ -53,34 +52,51 @@ public:
 	MetricsCommand(AerospikeClient *client, v8::Local<v8::Function> callback_);
 	~MetricsCommand();
 
+	// Owned by the command, or by the client's MetricsContext once session
+	// is set.
 	MetricsAppPolicy* app_policy = NULL;
-	// The enable event took app_policy over.
-	bool app_policy_queued = false;
-	// The client's context when the call was made, if it had one.
-	class MetricsContext* context = NULL;
+	uintptr_t session = 0;
+	// The C client was asked to enable metrics.
+	bool ran = false;
 };
 
 // Calls aerospike_enable_metrics() for the command, on a worker thread.
 void metrics_enable(MetricsCommand* cmd);
 
-// What the C client hands to the metrics listeners: one per client that has
-// metrics listeners. Close() frees what it holds, but the object itself is
-// never freed: the C client can call a listener until its close thread ends,
-// and does not say when that is.
+// The metrics listeners of one client: those of the client config, and those
+// of each enableMetrics(policy) call the C client may still call (a session).
+//
+// The C client keeps a listener's udata and can call the listener until its
+// close thread ends, which it does not announce. So udata is a number that is
+// looked up, never a pointer: a call with a number that is gone is ignored,
+// and the context can be freed when the client closes.
 class MetricsContext {
 public:
-	explicit MetricsContext(AerospikeClient* client);
+	// Event-loop thread. The client's context, made when it has none; NULL
+	// for a closed client.
+	static MetricsContext* For(AerospikeClient* client);
+
+	// The udata of the listeners of the client config.
+	void* ConfigUdata() const { return reinterpret_cast<void*>(config_id); }
+
+	// Event-loop thread. Takes over the policy of an enableMetrics(policy)
+	// call with listeners; the result is the udata of its listeners.
+	uintptr_t AddSession(MetricsAppPolicy* app);
+	void RemoveSession(uintptr_t session);
 
 	// C client threads: queue a listener call for the event-loop thread.
-	as_status Queue(MetricsEventType type, bool is_config,
+	as_status Queue(MetricsEventType type, uintptr_t session,
 					struct as_cluster_s* cluster, struct as_node_s* node);
 
-	// Releases policy listeners the C client no longer keeps, once the queued
-	// events have run. Needs client->metrics_lock.
-	void PolicyChanged();
+	// Ends the sessions the C client no longer keeps, once their queued
+	// events have run. `session` is that of the enable call just made, or 0.
+	// Needs client->metrics_lock.
+	void PolicyChanged(uintptr_t session);
 
 	// Event-loop thread only.
 	void Deliver();
+	// Frees the context, now or when the running listener returns. The
+	// caller drops its pointer.
 	void Close();
 	// A connect holds the listener calls it causes: they run once it has
 	// succeeded, and are dropped when it fails.
@@ -89,20 +105,24 @@ public:
 	void Discard();
 
 private:
+	explicit MetricsContext(AerospikeClient* client);
+	~MetricsContext();
 	bool Pop(MetricsEvent* event);
 	void Run(MetricsEvent* event);
 	void Invoke(v8::Local<v8::Function> callback, const char* name, int argc, v8::Local<v8::Value> argv[]);
-	void Release();
 
 	AerospikeClient* client;
+	uintptr_t config_id;
 
-	// Guards closed, events, current and labels.
+	// Guards closed, events, sessions, retained and labels.
 	std::mutex lock;
 	bool closed = false;
 	std::deque<MetricsEvent> events;
-	// The app policy of the last queued enable event, and the labels in
-	// effect since that event.
-	MetricsAppPolicy* current = NULL;
+	// Changed on the event-loop thread only.
+	std::unordered_map<uintptr_t, MetricsAppPolicy*> sessions;
+	// The session whose policy the C client keeps, or 0.
+	uintptr_t retained = 0;
+	// The labels in effect since the last enable event.
 	std::vector<std::pair<std::string, std::string>> labels;
 
 	// Made and closed on the event-loop thread; Queue() signals it.
@@ -110,8 +130,6 @@ private:
 
 	// Event-loop thread only.
 	Nan::AsyncResource* resource;
-	// The app policy whose listeners the delivered events are for.
-	MetricsAppPolicy* session = NULL;
 	// A listener is running, and it may close the client.
 	bool delivering = false;
 	// A connect is running.

@@ -24,6 +24,7 @@ extern "C" {
 }
 
 #include "log.h"
+#include <atomic>
 #include <mutex>
 #include <vector>
 
@@ -79,7 +80,9 @@ class AerospikeClient : public Nan::ObjectWrap {
 	// answer the C client's first refresh.
 	std::vector<JsBridge *> js_bridges;
 	// What the C client hands to the metrics listeners; see MetricsContext.
-	MetricsContext *metrics_context = NULL;
+	// Made and dropped on the JavaScript thread; a worker thread reads it
+	// with metrics_lock held.
+	std::atomic<MetricsContext *> metrics_context{NULL};
 	// Seed provider factories registered by name, which the config file can
 	// select; the client owns them and frees them on the JavaScript thread.
 	std::vector<JsNamedProvider *> js_named;

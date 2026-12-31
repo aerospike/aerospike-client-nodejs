@@ -331,13 +331,14 @@ describe('metrics listeners', function () {
     // Runs in a process of its own, which can call gc(): enables metrics
     // with listeners that hold an object, runs `step`, and reports whether
     // the object was collected within `polls` tries.
-    function heldAfter (step: string, polls: number): string {
+    function heldAfter (step: string, polls: number, before = ''): string {
       const script = `
         const Aerospike = require(${JSON.stringify(path.resolve(__dirname, '../../lib/aerospike.js'))})
         const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+        let calls = 0
         async function enableHolding (client) {
           const held = { name: 'held by the listeners' }
-          const use = () => { void held.name }
+          const use = () => { calls++; void held.name }
           await client.enableMetrics(new Aerospike.MetricsPolicy({
             reportDir: '',
             interval: 1,
@@ -352,6 +353,7 @@ describe('metrics listeners', function () {
           // No metrics file from an enableMetrics() without a policy.
           config.policies = { metrics: { reportDir: '' } }
           const client = await Aerospike.connect(config)
+          ${before}
           const ref = await enableHolding(client)
           ${step}
           let freed = false
@@ -360,7 +362,7 @@ describe('metrics listeners', function () {
             global.gc()
             freed = ref.deref() === undefined
           }
-          console.log(freed ? 'freed' : 'held')
+          console.log((freed ? 'freed' : 'held') + (typeof inUse === 'boolean' ? (inUse ? ' in use' : ' unused') : ''))
           await client.close()
         })().catch(error => { console.error(error); process.exit(1) })
       `
@@ -387,6 +389,153 @@ describe('metrics listeners', function () {
 
     it('after enableMetrics() without a policy', function () {
       expect(heldAfter('await client.enableMetrics()', 100)).to.equal('freed')
+    })
+
+    it('exactly when they are no longer called, after two overlapping enableMetrics() calls', function () {
+      // The call without listeners is made first, before the client has any
+      // listeners. Which of the two runs first is not fixed: the listeners
+      // are either still called, and held, or not called, and let go.
+      const result = heldAfter(`
+        await pending
+        await sleep(1500)
+        const seen = calls
+        await sleep(2500)
+        const inUse = calls > seen
+      `, 30, "const pending = client.enableMetrics(new Aerospike.MetricsPolicy({ reportDir: '', interval: 1 }))")
+      expect(result).to.be.oneOf(['held in use', 'freed unused'])
+    })
+  })
+
+  it('keeps the listeners of the policy in use when the config file makes the client ignore a later enableMetrics(policy)', async function () {
+    const kept = noCounts()
+    const ignored = noCounts()
+    const c = await connect()
+    await c.enableMetrics(policyWith(kept))
+    writeConfig(metricsWith(5))
+    await until('the restart', () => kept.enable === 2)
+
+    // The config file controls metrics now, so this policy is not taken.
+    await c.enableMetrics(policyWith(ignored))
+    const seen = kept.snapshot
+    await until('more snapshots for the policy in use', () => kept.snapshot > seen + 1)
+    expect(ignored).to.deep.equal(noCounts())
+
+    writeConfig(metricsWith(6))
+    await until('a second restart', () => kept.enable === 3)
+    expect(kept.disable).to.equal(2)
+    expect(ignored).to.deep.equal(noCounts())
+  })
+
+  // A native call can run JavaScript while it sets itself up: an async_hooks
+  // init hook runs inside it. These run in a process of their own, which
+  // counts the listener resources still alive and the objects still held by
+  // listeners after `body` and a garbage collection, and how often the hook
+  // ran its trigger. `body` can add to `seen`.
+  context('when an async_hooks init hook runs inside a metrics call', function () {
+    function leftAfter (body: string): any {
+      const script = `
+        const Aerospike = require(${JSON.stringify(path.resolve(__dirname, '../../lib/aerospike.js'))})
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+        const live = new Set()
+        const refs = []
+        let triggerType = 'aerospike:MetricsListeners'
+        let trigger = null
+        let fired = 0
+        const seen = {}
+        require('async_hooks').createHook({
+          init (id, type) {
+            if (type === 'aerospike:MetricsListeners') live.add(id)
+            if (type === triggerType && trigger) {
+              const run = trigger
+              trigger = null
+              fired++
+              run()
+            }
+          },
+          destroy (id) { live.delete(id) }
+        }).enable()
+        function policy () {
+          const held = { name: 'held by the listeners' }
+          const use = () => { void held.name }
+          refs.push(new WeakRef(held))
+          return new Aerospike.MetricsPolicy({
+            reportDir: '',
+            interval: 1,
+            metricsListeners: new Aerospike.MetricsListeners({
+              enableListener: use, snapshotListener: use, nodeCloseListener: use, disableListener: use
+            })
+          })
+        }
+        ;(async () => {
+          const config = JSON.parse(process.env.METRICS_TEST_CONFIG)
+          config.policies = { metrics: { reportDir: '' } }
+          const client = await Aerospike.connect(config)
+          ${body}
+          let left
+          for (let i = 0; i < 60; i++) {
+            await sleep(100)
+            global.gc()
+            left = { resources: live.size, held: refs.filter(ref => ref.deref() !== undefined).length }
+            if (left.resources === 0 && left.held === 0) break
+          }
+          console.log(JSON.stringify({ ...left, fired, ...seen }))
+        })().catch(error => { console.error(error); process.exit(1) })
+      `
+      const result = spawnSync(process.execPath, ['--expose-gc', '-e', script], {
+        timeout: 30000,
+        encoding: 'utf8',
+        env: { ...process.env, METRICS_TEST_CONFIG: JSON.stringify(clientConfig()) }
+      })
+      expect(result.status, result.stderr).to.equal(0)
+      return JSON.parse(result.stdout.trim())
+    }
+
+    const nothing = { resources: 0, held: 0 }
+    // A call the hook closed the client under may resolve or be rejected.
+    const settled = "then(() => 'resolved', () => 'rejected')"
+
+    it('leaves nothing behind after an ordinary enable, disable and close', function () {
+      expect(leftAfter(`
+        await client.enableMetrics(policy())
+        await client.disableMetrics()
+        await client.close()
+      `)).to.eql({ ...nothing, fired: 0 })
+    })
+
+    it('leaves nothing behind when the hook calls enableMetrics(policy) inside the first enableMetrics(policy)', function () {
+      expect(leftAfter(`
+        let nested
+        trigger = () => { nested = client.enableMetrics(policy()) }
+        await client.enableMetrics(policy())
+        seen.nested = nested instanceof Promise
+        await nested
+        await client.disableMetrics()
+        await client.close()
+      `)).to.eql({ ...nothing, fired: 1, nested: true })
+    })
+
+    it('leaves nothing behind when the hook closes the client inside enableMetrics(policy)', function () {
+      const left = leftAfter(`
+        trigger = () => { client.close() }
+        seen.call = await client.enableMetrics(policy()).${settled}
+        seen.connected = client.isConnected(false)
+      `)
+      expect(left.call).to.be.oneOf(['resolved', 'rejected'])
+      delete left.call
+      expect(left).to.eql({ ...nothing, fired: 1, connected: false })
+    })
+
+    it('settles disableMetrics() when the hook closes the client inside it', function () {
+      const left = leftAfter(`
+        await client.enableMetrics(policy())
+        triggerType = 'aerospike:DisableMetricsCommand'
+        trigger = () => { client.close() }
+        seen.call = await client.disableMetrics().${settled}
+        seen.connected = client.isConnected(false)
+      `)
+      expect(left.call).to.be.oneOf(['resolved', 'rejected'])
+      delete left.call
+      expect(left).to.eql({ ...nothing, fired: 1, connected: false })
     })
   })
 

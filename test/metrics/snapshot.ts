@@ -45,21 +45,22 @@ function expectLatency (latency: MetricsLatency, columns: number, name: string) 
   expect(latency, name).to.have.all.keys('buckets', 'sum', 'count', 'min', 'max')
   expect(latency.buckets, name + '.buckets').to.be.an('array')
   expect([0, columns], name + '.buckets.length').to.include(latency.buckets.length)
-  let total = 0
+  let total = 0n
   for (const bucket of latency.buckets) {
     expectCount(bucket, name + '.buckets[]')
-    total += Number(bucket)
+    total += BigInt(bucket)
   }
   expectCount(latency.sum, name + '.sum')
   expectCount(latency.count, name + '.count')
   expectCount(latency.min, name + '.min')
   expectCount(latency.max, name + '.max')
-  expect(Number(latency.count), name + '.count equals the sum of the buckets').to.equal(total)
-  expect(Number(latency.min), name + '.min <= max').to.be.at.most(Number(latency.max))
-  if (Number(latency.count) === 0) {
-    expect(Number(latency.sum), name + '.sum without samples').to.equal(0)
-    expect(Number(latency.min), name + '.min without samples').to.equal(0)
-    expect(Number(latency.max), name + '.max without samples').to.equal(0)
+  // Exact also for counts above Number.MAX_SAFE_INTEGER, which are bigints.
+  expect(BigInt(latency.count) === total, name + '.count equals the sum of the buckets').to.equal(true)
+  expect(BigInt(latency.min) <= BigInt(latency.max), name + '.min <= max').to.equal(true)
+  if (BigInt(latency.count) === 0n) {
+    expect(BigInt(latency.sum) === 0n, name + '.sum without samples').to.equal(true)
+    expect(BigInt(latency.min) === 0n, name + '.min without samples').to.equal(true)
+    expect(BigInt(latency.max) === 0n, name + '.max without samples').to.equal(true)
   }
 }
 

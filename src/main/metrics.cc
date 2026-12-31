@@ -16,6 +16,8 @@
 
 
 #include <cstdint>
+#include <mutex>
+#include <unordered_map>
 #include "async.h"
 #include "metrics.h"
 #include "conversions.h"
@@ -26,9 +28,25 @@ extern "C" {
 
 using namespace v8;
 
-// The enableMetrics(policy) call that this worker thread is running. The C
-// client calls its enable listener on the same thread.
-static thread_local MetricsCommand *enabling = NULL;
+// What a listener's udata stands for. See MetricsContext.
+static std::mutex registry_lock;
+static std::unordered_map<uintptr_t, MetricsContext *> registry;
+static uintptr_t registry_next = 1;
+
+static uintptr_t registry_add(MetricsContext *context)
+{
+	std::lock_guard<std::mutex> guard(registry_lock);
+	uintptr_t id = registry_next++;
+	registry[id] = context;
+	return id;
+}
+
+// Waits for a listener call that is using the entry.
+static void registry_remove(uintptr_t id)
+{
+	std::lock_guard<std::mutex> guard(registry_lock);
+	registry.erase(id);
+}
 
 static void metrics_async_cb(uv_async_t *handle)
 {
@@ -69,19 +87,20 @@ MetricsCommand::~MetricsCommand()
 {
 	Nan::HandleScope scope;
 
-	if (!app_policy_queued) {
+	if (!session) {
 		delete app_policy;
 	}
 }
 
 void metrics_enable(MetricsCommand *cmd)
 {
-	enabling = cmd;
+	cmd->ran = true;
 	aerospike_enable_metrics(cmd->as, &cmd->err, cmd->app_policy ? cmd->app_policy->policy : NULL);
-	enabling = NULL;
 
-	if (cmd->context) {
-		cmd->context->PolicyChanged();
+	// Read here, not when the call was made: another call may have made it.
+	MetricsContext *context = cmd->client->metrics_context;
+	if (context) {
+		context->PolicyChanged(cmd->session);
 	}
 }
 
@@ -95,10 +114,79 @@ MetricsContext::MetricsContext(AerospikeClient *client) : client(client)
 	async->data = this;
 	// Metrics must not keep the process alive.
 	uv_unref(reinterpret_cast<uv_handle_t *>(async));
+
+	config_id = registry_add(this);
+}
+
+MetricsContext *MetricsContext::For(AerospikeClient *client)
+{
+	MetricsContext *context = client->metrics_context;
+
+	if (context || client->closed) {
+		return context;
+	}
+	// Making one runs the async_hooks init hooks, and so JavaScript, which
+	// may close the client or enable metrics on it.
+	MetricsContext *made = new MetricsContext(client);
+	context = client->metrics_context;
+
+	if (context || client->closed) {
+		made->Close();
+		return context;
+	}
+	client->metrics_context = made;
+	return made;
+}
+
+MetricsContext::~MetricsContext()
+{
+	Nan::HandleScope scope;
+
+	// After this no C client thread reaches the context.
+	registry_remove(config_id);
+	for (const auto &entry : sessions) {
+		registry_remove(entry.first);
+	}
+
+	uv_close(reinterpret_cast<uv_handle_t *>(async), metrics_async_close_cb);
+
+	for (MetricsEvent &event : events) {
+		free_event(&event);
+	}
+	for (const auto &entry : sessions) {
+		delete entry.second;
+	}
+	delete resource;
+}
+
+uintptr_t MetricsContext::AddSession(MetricsAppPolicy *app)
+{
+	uintptr_t session = registry_add(this);
+
+	std::lock_guard<std::mutex> guard(lock);
+	sessions[session] = app;
+	return session;
+}
+
+void MetricsContext::RemoveSession(uintptr_t session)
+{
+	registry_remove(session);
+
+	MetricsAppPolicy *app = NULL;
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		auto found = sessions.find(session);
+
+		if (found != sessions.end()) {
+			app = found->second;
+			sessions.erase(found);
+		}
+	}
+	delete app;
 }
 
 // Copies what the JS listener needs while the cluster and node are still valid.
-as_status MetricsContext::Queue(MetricsEventType type, bool is_config,
+as_status MetricsContext::Queue(MetricsEventType type, uintptr_t session,
 								struct as_cluster_s *cluster, struct as_node_s *node)
 {
 	std::lock_guard<std::mutex> guard(lock);
@@ -107,13 +195,7 @@ as_status MetricsContext::Queue(MetricsEventType type, bool is_config,
 		return AEROSPIKE_OK;
 	}
 
-	MetricsEvent event = {type, is_config, NULL, NULL, NULL};
-
-	if (type == METRICS_EVENT_ENABLE && !is_config && enabling) {
-		event.app_policy = enabling->app_policy;
-		enabling->app_policy_queued = true;
-		current = event.app_policy;
-	}
+	MetricsEvent event = {type, session, NULL, NULL};
 
 	if (type == METRICS_EVENT_ENABLE) {
 		// The C client does not hand the labels in effect to a listener, so
@@ -121,9 +203,15 @@ as_status MetricsContext::Queue(MetricsEventType type, bool is_config,
 		// config file when it sets any, else those of the policy.
 		aerospike *as = client->as;
 		bool from_file = as->config_bitmap && as_field_is_set(as->config_bitmap, AS_METRICS_LABELS);
-		as_vector *source = (is_config || from_file)
-			? as->config.policies.metrics.labels
-			: (current ? current->policy->labels : NULL);
+		as_vector *source = NULL;
+
+		if (!session || from_file) {
+			source = as->config.policies.metrics.labels;
+		}
+		else {
+			auto found = sessions.find(session);
+			source = found != sessions.end() ? found->second->policy->labels : NULL;
+		}
 
 		labels.clear();
 		for (uint32_t i = 0; source && i < source->size; i++) {
@@ -148,7 +236,7 @@ as_status MetricsContext::Queue(MetricsEventType type, bool is_config,
 	return AEROSPIKE_OK;
 }
 
-void MetricsContext::PolicyChanged()
+void MetricsContext::PolicyChanged(uintptr_t session)
 {
 	std::lock_guard<std::mutex> guard(lock);
 
@@ -156,16 +244,27 @@ void MetricsContext::PolicyChanged()
 		return;
 	}
 	// The C client's copy of the last policy: it calls those listeners again
-	// when it restarts metrics. Only its enable and disable calls change the
-	// copy, and both run under client->metrics_lock. enable_listener is the
-	// listener of every enableMetrics(policy) call, and of nothing else.
+	// when it restarts metrics. While the client is open, only its enable
+	// and disable calls change the copy, and both run under
+	// client->metrics_lock. enable_listener is the
+	// listener of every enableMetrics(policy) call, and of nothing else, and
+	// the udata says which call.
 	as_metrics_policy *kept = client->as->cluster->metrics_app_policy;
+	uintptr_t keep = 0;
 
 	if (kept && kept->metrics_listeners.enable_listener == enable_listener) {
-		return;
+		keep = reinterpret_cast<uintptr_t>(kept->metrics_listeners.udata);
 	}
-	current = NULL;
-	events.push_back({METRICS_EVENT_SESSION_END, false, NULL, NULL, NULL});
+
+	// The session kept until now, and the one of this call if the C client
+	// did not take its policy.
+	if (retained && retained != keep) {
+		events.push_back({METRICS_EVENT_SESSION_END, retained, NULL, NULL});
+	}
+	if (session && session != keep && session != retained) {
+		events.push_back({METRICS_EVENT_SESSION_END, session, NULL, NULL});
+	}
+	retained = keep;
 	uv_async_send(async);
 }
 
@@ -205,15 +304,23 @@ void MetricsContext::Run(MetricsEvent *event)
 {
 	Nan::HandleScope scope;
 
-	// Events of a policy without a session have no listeners to go to.
-	if (!event->is_config && !session) {
-		return;
+	// The listeners of the session; it stays until this thread removes it.
+	MetricsAppPolicy *app = NULL;
+
+	if (event->session) {
+		std::lock_guard<std::mutex> guard(lock);
+		auto found = sessions.find(event->session);
+
+		if (found == sessions.end()) {
+			return;
+		}
+		app = found->second;
 	}
 
 	switch (event->type) {
 	case METRICS_EVENT_ENABLE: {
 		Local<Value> argv[] = {Nan::Null()};
-		Invoke(Nan::New(event->is_config ? client->enable_callback : session->enable_callback),
+		Invoke(Nan::New(app ? app->enable_callback : client->enable_callback),
 			   "Enable", 1, argv);
 		break;
 	}
@@ -221,7 +328,7 @@ void MetricsContext::Run(MetricsEvent *event)
 		Local<Object> v8_cluster = Nan::New<Object>();
 		cluster_snapshot_to_jsobject(event->cluster, v8_cluster, client->log);
 		Local<Value> argv[] = {v8_cluster};
-		Invoke(Nan::New(event->is_config ? client->snapshot_callback : session->snapshot_callback),
+		Invoke(Nan::New(app ? app->snapshot_callback : client->snapshot_callback),
 			   "Snapshot", 1, argv);
 		break;
 	}
@@ -229,7 +336,7 @@ void MetricsContext::Run(MetricsEvent *event)
 		Local<Object> v8_node = Nan::New<Object>();
 		node_snapshot_to_jsobject(event->node, v8_node, client->log);
 		Local<Value> argv[] = {v8_node};
-		Invoke(Nan::New(event->is_config ? client->node_close_callback : session->node_close_callback),
+		Invoke(Nan::New(app ? app->node_close_callback : client->node_close_callback),
 			   "Node Close", 1, argv);
 		break;
 	}
@@ -237,7 +344,7 @@ void MetricsContext::Run(MetricsEvent *event)
 		Local<Object> v8_cluster = Nan::New<Object>();
 		cluster_snapshot_to_jsobject(event->cluster, v8_cluster, client->log);
 		Local<Value> argv[] = {v8_cluster};
-		Invoke(Nan::New(event->is_config ? client->disable_callback : session->disable_callback),
+		Invoke(Nan::New(app ? app->disable_callback : client->disable_callback),
 			   "Disable", 1, argv);
 		break;
 	}
@@ -256,16 +363,12 @@ void MetricsContext::Deliver()
 	MetricsEvent event;
 
 	while (Pop(&event)) {
-		if (event.app_policy) {
-			// A new enableMetrics(policy) call; the one before is over.
-			delete session;
-			session = event.app_policy;
+		if (event.type == METRICS_EVENT_SESSION_END) {
+			RemoveSession(event.session);
 		}
-		else if (event.type == METRICS_EVENT_SESSION_END) {
-			delete session;
-			session = NULL;
+		else {
+			Run(&event);
 		}
-		Run(&event);
 		free_event(&event);
 	}
 	delivering = false;
@@ -277,7 +380,7 @@ void MetricsContext::Deliver()
 	}
 	if (was_closed) {
 		// A listener closed the client.
-		Release();
+		delete this;
 	}
 }
 
@@ -301,69 +404,45 @@ void MetricsContext::Discard()
 {
 	holding = false;
 
-	std::lock_guard<std::mutex> guard(lock);
-
-	for (MetricsEvent &event : events) {
-		free_event(&event);
-		if (event.app_policy == current) {
-			current = NULL;
-		}
-		delete event.app_policy;
+	std::deque<MetricsEvent> dropped;
+	{
+		std::lock_guard<std::mutex> guard(lock);
+		dropped.swap(events);
 	}
-	events.clear();
+	for (MetricsEvent &event : dropped) {
+		if (event.type == METRICS_EVENT_SESSION_END) {
+			RemoveSession(event.session);
+		}
+		free_event(&event);
+	}
 }
 
 void MetricsContext::Close()
 {
 	{
 		std::lock_guard<std::mutex> guard(lock);
-
-		if (closed) {
-			return;
-		}
 		closed = true;
 	}
-	// A running listener still uses what Release() frees; Deliver() calls
-	// it once that listener has returned.
+	// A running listener still uses the context; Deliver() frees it once
+	// that listener has returned.
 	if (!delivering) {
-		Release();
+		delete this;
 	}
-}
-
-// Once closed, no thread queues an event or reads current. Runs once.
-void MetricsContext::Release()
-{
-	if (!async) {
-		return;
-	}
-	Nan::HandleScope scope;
-
-	uv_close(reinterpret_cast<uv_handle_t *>(async), metrics_async_close_cb);
-	async = NULL;
-
-	for (MetricsEvent &event : events) {
-		free_event(&event);
-		delete event.app_policy;
-	}
-	std::deque<MetricsEvent>().swap(events);
-	std::vector<std::pair<std::string, std::string>>().swap(labels);
-
-	delete session;
-	session = NULL;
-	current = NULL;
-
-	delete resource;
-	resource = NULL;
 }
 
 static as_status queue_metrics_event(void *udata, MetricsEventType type, bool is_config,
 									 struct as_cluster_s *cluster, struct as_node_s *node)
 {
-	MetricsContext *context = reinterpret_cast<MetricsContext *>(udata);
-	if (!context) {
+	uintptr_t id = reinterpret_cast<uintptr_t>(udata);
+
+	// Held for the call, so the context is not freed under it.
+	std::lock_guard<std::mutex> guard(registry_lock);
+	auto found = registry.find(id);
+
+	if (found == registry.end()) {
 		return AEROSPIKE_OK;
 	}
-	return context->Queue(type, is_config, cluster, node);
+	return found->second->Queue(type, is_config ? 0 : id, cluster, node);
 }
 
 // Listeners of an enableMetrics(policy) call.

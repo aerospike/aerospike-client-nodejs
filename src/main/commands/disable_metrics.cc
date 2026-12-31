@@ -42,10 +42,15 @@ NAN_METHOD(AerospikeClient::DisableMetrics)
 	{
 		// Waits for an enableMetrics() call that is running on a worker thread.
 		std::lock_guard<std::mutex> guard(client->metrics_lock);
-		aerospike_disable_metrics(client->as, &cmd->err);
 
-		if (client->metrics_context) {
-			client->metrics_context->PolicyChanged();
+		// close() frees the C client, and metrics are off then.
+		if (!client->metrics_closed) {
+			aerospike_disable_metrics(client->as, &cmd->err);
+
+			MetricsContext *context = client->metrics_context;
+			if (context) {
+				context->PolicyChanged(0);
+			}
 		}
 	}
 

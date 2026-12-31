@@ -1105,8 +1105,10 @@ int config_from_jsobject(as_config *config, Local<Object> configObj, AerospikeCl
 			// The config file can enable metrics without an enableMetrics()
 			// call, so the listeners need their context from the start.
 			if (policies->metrics.metrics_listeners.enable_listener) {
-				client->metrics_context = new MetricsContext(client);
-				policies->metrics.metrics_listeners.udata = client->metrics_context;
+				MetricsContext *context = MetricsContext::For(client);
+				if (context) {
+					policies->metrics.metrics_listeners.udata = context->ConfigUdata();
+				}
 			}
 		}
 

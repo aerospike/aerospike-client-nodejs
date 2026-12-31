@@ -57,8 +57,9 @@ AerospikeClient::~AerospikeClient()
 		bridge->ReleaseClient();
 	}
 	js_bridges.clear();
-	if (metrics_context) {
-		metrics_context->Close();
+	MetricsContext *context = metrics_context.exchange(NULL);
+	if (context) {
+		context->Close();
 	}
 	for (JsNamedProvider *named : js_named) {
 		delete named;
@@ -162,8 +163,9 @@ static void close_client(AerospikeClient *client)
 		client->metrics_closed = true;
 	}
 	// No metrics listener runs from here on.
-	if (client->metrics_context) {
-		client->metrics_context->Close();
+	MetricsContext *context = client->metrics_context.exchange(NULL);
+	if (context) {
+		context->Close();
 	}
 	// A JavaScript provider or hook waiting for the JavaScript thread returns
 	// at once, so the C client's close thread doesn't wait refresh_timeout_ms.
@@ -282,16 +284,16 @@ class ConnectJob {
 				bridge->AbortPending();
 			}
 			events_callback_close(&client->as->config);
-			if (client->metrics_context) {
-				client->metrics_context->Discard();
+			if (MetricsContext *context = client->metrics_context) {
+				context->Discard();
 			}
 			cmd->ErrorCallback(&err);
 		}
 		else {
 			as_v8_debug(client->log, "Successfully connected to cluster: Enjoy your cake!");
 			cmd->Callback(0, {});
-			if (client->metrics_context) {
-				client->metrics_context->Resume();
+			if (MetricsContext *context = client->metrics_context) {
+				context->Resume();
 			}
 		}
 		delete cmd;
@@ -357,24 +359,24 @@ NAN_METHOD(AerospikeClient::Connect)
 		// aerospike_connect(): connect runs on a thread of its own instead.
 		configure_lua(client);
 		client->connecting = true;
-		if (client->metrics_context) {
-			client->metrics_context->Hold();
+		if (MetricsContext *context = client->metrics_context) {
+			context->Hold();
 		}
 		ConnectJob *job = new ConnectJob(client, info.This(), callback);
 		job->Start();
 	}
 	else {
 		configure_lua(client);
-		if (client->metrics_context) {
-			client->metrics_context->Hold();
+		if (MetricsContext *context = client->metrics_context) {
+			context->Hold();
 		}
 		if (aerospike_connect(client->as, &err) != AEROSPIKE_OK) {
 			// A failed connect leaves no cluster, so connect can be retried on
 			// this client. Release the event handle so it doesn't keep the
 			// process alive; the next connect sets it up again.
 			events_callback_close(&client->as->config);
-			if (client->metrics_context) {
-				client->metrics_context->Discard();
+			if (MetricsContext *context = client->metrics_context) {
+				context->Discard();
 			}
 			cmd->ErrorCallback(&err);
 		}
@@ -382,8 +384,8 @@ NAN_METHOD(AerospikeClient::Connect)
 			as_v8_debug(client->log,
 						"Successfully connected to cluster: Enjoy your cake!");
 			cmd->Callback(0, {});
-			if (client->metrics_context) {
-				client->metrics_context->Resume();
+			if (MetricsContext *context = client->metrics_context) {
+				context->Resume();
 			}
 		}
 	}
