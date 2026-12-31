@@ -52,6 +52,7 @@ v8::Local<v8::Object> order();
 v8::Local<v8::Object> orderByFlags();
 v8::Local<v8::Object> vectorElementType();
 v8::Local<v8::Object> vectorDistanceMetric();
+v8::Local<v8::Object> metricsLatencyUnit();
 v8::Local<v8::Object> pathModifyFlags();
 v8::Local<v8::Object> pathSelectFlags();
 v8::Local<v8::Object> privilegeCode();

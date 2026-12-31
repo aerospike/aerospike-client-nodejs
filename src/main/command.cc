@@ -14,6 +14,7 @@
  * limitations under the License.
  ******************************************************************************/
 
+#include <mutex>
 #include <string>
 
 #include "command.h"
@@ -21,6 +22,7 @@
 #include "log.h"
 
 extern "C" {
+#include <aerospike/as_metrics_internal.h>
 #include <aerospike/as_error.h>
 }
 
@@ -38,6 +40,16 @@ AerospikeCommand *AerospikeCommand::SetError(as_status code, const char *func,
 }
 
 bool AerospikeCommand::IsError() { return err.code != AEROSPIKE_OK; }
+
+void AerospikeCommand::CountDeferredCall()
+{
+	// close() frees the C client; once it has begun the call is not counted.
+	std::lock_guard<std::mutex> guard(client->metrics_lock);
+
+	if (!client->metrics_closed) {
+		as_metrics_add_api_deferred(as);
+	}
+}
 
 bool AerospikeCommand::CanExecute()
 {

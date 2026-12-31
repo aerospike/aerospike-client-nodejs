@@ -24,6 +24,7 @@
 
 extern "C" {
 #include <aerospike/aerospike_query.h>
+#include <aerospike/as_metrics_internal.h>
 #include <aerospike/as_error.h>
 #include <aerospike/as_policy.h>
 #include <aerospike/as_query.h>
@@ -193,8 +194,9 @@ static void execute(uv_work_t *req)
 	}
 
 	as_v8_debug(log, "Sending query command with UDF aggregation");
-	aerospike_query_foreach(cmd->as, &cmd->err, cmd->policy, &cmd->query,
-							query_foreach_callback, (void *)cmd);
+	aerospike_query_foreach_internal(cmd->as, &cmd->err, cmd->policy, &cmd->query,
+									 query_foreach_callback, (void *)cmd);
+	cmd->CountDeferredCall();
 
 	// Send an async signal here. If at all there's any residual records left in the results,
 	// this signal's callback will send it to node layer.

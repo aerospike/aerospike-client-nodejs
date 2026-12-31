@@ -24,9 +24,11 @@ extern "C" {
 }
 
 #include "log.h"
+#include <mutex>
 #include <vector>
 
 class JsBridge;
+class MetricsContext;
 class JsNamedProvider;
 
 #define TYPE_CHECK_REQ(val, type, msg)                                         \
@@ -76,12 +78,22 @@ class AerospikeClient : public Nan::ObjectWrap {
 	// connect runs on a worker thread, so the JavaScript thread stays free to
 	// answer the C client's first refresh.
 	std::vector<JsBridge *> js_bridges;
+	// What the C client hands to the metrics listeners; see MetricsContext.
+	MetricsContext *metrics_context = NULL;
 	// Seed provider factories registered by name, which the config file can
 	// select; the client owns them and frees them on the JavaScript thread.
 	std::vector<JsNamedProvider *> js_named;
 	// A connect running on a worker thread, and a close() asked for meanwhile.
 	bool connecting = false;
 	bool close_pending = false;
+
+	// Held by the metrics calls that use the C client off the JavaScript
+	// thread: metricsSnapshot(), enableMetrics(), and the usage count of a
+	// batch or UDF query call (the count only, not the command). close() sets
+	// the flag under it before it frees the C client, so such a call has ended
+	// or is skipped. disableMetrics() holds it so it never overlaps an enable.
+	std::mutex metrics_lock;
+	bool metrics_closed = false;
 	Nan::Persistent<v8::Function> enable_callback;
 	Nan::Persistent<v8::Function> snapshot_callback;
 	Nan::Persistent<v8::Function> node_close_callback;
@@ -137,6 +149,7 @@ class AerospikeClient : public Nan::ObjectWrap {
 	static NAN_METHOD(InfoNode);
 	static NAN_METHOD(IsConnected);
 	static NAN_METHOD(JobInfo);
+	static NAN_METHOD(MetricsSnapshot);
 	static NAN_METHOD(OperateAsync);
 	static NAN_METHOD(PrivilegeGrant);
 	static NAN_METHOD(PrivilegeRevoke);

@@ -3,11 +3,20 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+* **New Features**
+  * [CLIENT-5695] Added `client.metricsSnapshot()` to read client, node, namespace and latency metrics on demand, including while metrics are disabled. Each call returns a new `MetricsSnapshot` without resetting counters. After `client.close()` it resolves to `undefined`; before the client has connected it is rejected. Values above `Number.MAX_SAFE_INTEGER` are returned as BigInts.
+  * [CLIENT-5695] Added `Aerospike.metricsLatencyUnit` (`MILLISECONDS`, `MICROSECONDS`), the type of `MetricsSnapshot.latencyUnit`.
+
 * **Improvements**
+  * [CLIENT-5695] `batchGet()`, `batchSelect()`, `batchExists()`, `batchApply()`, `batchRemove()` and stream UDF queries (`Query#apply()`, and `Query#foreach()` with a UDF) count in the `apiDeferred` usage counter of a metrics snapshot, and not in `apiBlocking`.
   * [CLIENT-5695] A metrics policy now accepts `reportDir: ''`, which disables metrics file output. Before, `enableMetrics()` failed with "Metrics policy parameter invalid". The default report directory is still the current working directory. A dynamic configuration file can still override the value.
 
 * **Bug Fixes**
   * [CLIENT-5695] An exception thrown by a metrics listener no longer becomes an uncaught exception, which ended the process unless the application handled `uncaughtException`. The client now logs it at error level with the listener's name, the metrics call still completes and later listeners are still called. Applications no longer get an `uncaughtException` event for these errors. A listener that returns a rejected promise, such as an `async` listener that throws, is not covered: that is still an unhandled rejection.
+  * [CLIENT-5695] Metrics listeners keep being called after a change to the metrics section of the dynamic config file restarts metrics. Before, they stopped after the restart's disable event, and the client could crash.
+  * [CLIENT-5695] Fixed a crash when `disableMetrics()` was called while an `enableMetrics()` call that replaces a policy with listeners was still running.
+  * [CLIENT-5695] Metrics listeners set in the client config (`config.policies.metrics`) now work when the dynamic config file enables metrics. Before, `connect()` failed with "All metrics listeners and udata must be defined".
+  * [CLIENT-5695] TypeScript: `ConfigPolicies` now declares `metrics`, and `MetricsPolicy` declares `metricsListeners`, the field the client reads. The capitalised `MetricsListeners` field is still declared so that existing code compiles.
   * [CLIENT-5695] Fixed 32-bit truncation of `commandCount`, `transactionCount`, `retryCount` and latency bucket counts in metrics listeners. Previously, these values wrapped at 2^32, causing 2^32 to be reported as 0. Values below 2^32 are unchanged. Values above `Number.MAX_SAFE_INTEGER` are returned as BigInts. The conversion also preserves the full unsigned 64-bit range for `bytesIn`, `bytesOut`, `errorCount`, `timeoutCount` and `keyBusyCount`, which could previously return negative BigInts at 2^63 or above.
 
 ## [8.0.0]

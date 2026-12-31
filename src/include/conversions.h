@@ -250,8 +250,9 @@ struct MetricsClusterSnapshot {
 	std::vector<MetricsNodeSnapshot> nodes;
 };
 
-void metrics_cluster_snapshot(as_cluster_s* cluster, as_metrics_policy* policy, MetricsClusterSnapshot* out);
+void metrics_cluster_snapshot(as_cluster_s* cluster, MetricsClusterSnapshot* out);
 void metrics_node_snapshot(as_node_s* node, MetricsNodeSnapshot* out);
+v8::Local<v8::Value> metrics_count_to_jsvalue(uint64_t count, const LogInfo *log);
 void cluster_snapshot_to_jsobject(const MetricsClusterSnapshot* cluster, v8::Local<v8::Object> v8_cluster, const LogInfo *log);
 void node_snapshot_to_jsobject(const MetricsNodeSnapshot* node, v8::Local<v8::Object> v8_node, const LogInfo *log);
 int extract_blob_from_jsobject(uint8_t **data, int *len,

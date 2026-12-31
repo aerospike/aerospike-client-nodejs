@@ -218,6 +218,7 @@ NAN_MODULE_INIT(Aerospike)
 	export("orderByFlags", orderByFlags());
 	export("vectorElementType", vectorElementType());
 	export("vectorDistanceMetric", vectorDistanceMetric());
+	export("metricsLatencyUnit", metricsLatencyUnit());
 	export("privilegeCode", privilegeCode());
 	export("pathModifyFlags", pathModifyFlags());
 	export("pathSelectFlags", pathSelectFlags());

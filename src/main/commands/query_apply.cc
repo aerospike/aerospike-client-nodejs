@@ -24,6 +24,7 @@
 
 extern "C" {
 #include <aerospike/aerospike_query.h>
+#include <aerospike/as_metrics_internal.h>
 #include <aerospike/as_error.h>
 #include <aerospike/as_policy.h>
 #include <aerospike/as_query.h>
@@ -108,8 +109,9 @@ static void execute(uv_work_t *req)
 	}
 
 	as_v8_debug(log, "Sending query command with stream UDF");
-	aerospike_query_foreach(cmd->as, &cmd->err, cmd->policy, &cmd->query,
-							query_foreach_callback, cmd);
+	aerospike_query_foreach_internal(cmd->as, &cmd->err, cmd->policy, &cmd->query,
+									 query_foreach_callback, cmd);
+	cmd->CountDeferredCall();
 
 	if (cmd->policy && cmd->policy->base.filter_exp) {
 		as_exp_destroy(cmd->policy->base.filter_exp);

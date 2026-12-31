@@ -3038,6 +3038,11 @@ export namespace policy {
          * The listener could be overridden to send the metrics snapshot directly to OpenTelemetry.
          * The default listener writes no file when `reportDir` is an empty string.
          */
+        public metricsListeners?: MetricsListeners;
+        /**
+         * Not read by the client; kept so that existing code compiles. Use
+         * `metricsListeners`.
+         */
         public MetricsListeners?: MetricsListeners;
         /**
          * Directory path to write metrics log files for listeners that write logs.
@@ -5511,6 +5516,26 @@ export class Client extends EventEmitter {
      * result returned by the disableMetrics call.
      */
     public disableMetrics(callback: Function): void;
+    /**
+     * Reads the client's metrics once, on demand.
+     *
+     * It needs no metrics listener and works while metrics are disabled:
+     * command counters and latencies then keep their last values, and
+     * connection counts can still change. Each call returns a new object, and
+     * reading does not reset counters or clear the departed nodes.
+     *
+     * @returns A Promise that resolves to the snapshot, or to `undefined`
+     * once the client is closed. It is rejected before the client has
+     * connected.
+     *
+     * @example
+     *
+     * const snapshot = await client.metricsSnapshot()
+     * if (snapshot) {
+     *   console.log(snapshot.timestamp, snapshot.nodes.length)
+     * }
+     */
+    public metricsSnapshot(): Promise<MetricsSnapshot | undefined>;
     /**
      *
      * Enable extended periodic cluster and node latency metrics.
@@ -11595,6 +11620,10 @@ export interface ConfigPolicies {
      */
     info?: policy.InfoPolicy;
     /**
+     * Metrics policy, used when metrics are enabled without a policy. For more information, see {@link policy.MetricsPolicy | MetricsPolicy}
+     */
+    metrics?: policy.MetricsPolicy;
+    /**
      * Operate policy. For more information, see {@link policy.OperatePolicy | OperatePolicy}
      */
     operate?: policy.OperatePolicy;
@@ -12204,6 +12233,370 @@ export interface NamespaceMetrics {
       * Bucket counts above `Number.MAX_SAFE_INTEGER` are returned as `bigint`.
       */
     queryLatency: Array<number>;
+}
+
+/**
+ * Connection counts of one connection pool in a {@link MetricsSnapshot}.
+ */
+export interface MetricsConnections {
+    /**
+     * Connections in use by a command when the snapshot was read.
+     */
+    inUse: number;
+    /**
+     * Connections idle in the pool when the snapshot was read.
+     */
+    inPool: number;
+    /**
+     * Connections opened.
+     */
+    opened: number;
+    /**
+     * Connections closed.
+     */
+    closed: number;
+    /**
+     * Connections recovered after a timeout.
+     */
+    recovered: number;
+    /**
+     * Connections that could not be recovered after a timeout and were closed.
+     */
+    aborted: number;
+}
+
+/**
+ * One latency histogram in a {@link MetricsSnapshot}.
+ *
+ * `sum`, `min` and `max` are in the unit given by
+ * {@link MetricsSnapshot.latencyUnit}; `buckets` and `count` are numbers of
+ * samples. All count from the moment metrics were last turned on.
+ */
+export interface MetricsLatency {
+    /**
+     * Number of samples in each latency range, lowest range first. It has
+     * {@link MetricsSnapshot.latencyColumns} entries, or none when the
+     * histogram was not recorded.
+     */
+    buckets: Array<number | bigint>;
+    /**
+     * Sum of all recorded samples.
+     */
+    sum: number | bigint;
+    /**
+     * Number of recorded samples.
+     */
+    count: number | bigint;
+    /**
+     * Smallest recorded sample. 0 when nothing was recorded.
+     */
+    min: number | bigint;
+    /**
+     * Largest recorded sample. 0 when nothing was recorded.
+     */
+    max: number | bigint;
+}
+
+/**
+ * Latency histograms by kind of command.
+ */
+export interface MetricsLatencies {
+    /**
+     * Single-record reads.
+     */
+    read: MetricsLatency;
+    /**
+     * Single-record writes.
+     */
+    write: MetricsLatency;
+    /**
+     * Batch commands.
+     */
+    batch: MetricsLatency;
+    /**
+     * Query commands.
+     */
+    query: MetricsLatency;
+}
+
+/**
+ * Counters and latency of one namespace on one node, in a
+ * {@link MetricsSnapshot}.
+ *
+ * Each failed attempt of a sampled command adds one to exactly one of
+ * `errors`, `clientTimeouts`, `serverTimeouts`, `keyBusy`, `recordTooBig`
+ * and `deviceOverload`, also when a later retry succeeds.
+ */
+export interface MetricsNamespace {
+    /**
+     * Namespace name.
+     */
+    name: string;
+    /**
+     * Failed attempts that are not counted in one of the fields below.
+     */
+    errors: number | bigint;
+    /**
+     * Attempts that timed out in the client (connect, socket or total timeout).
+     */
+    clientTimeouts: number | bigint;
+    /**
+     * Attempts the server reported as timed out.
+     */
+    serverTimeouts: number | bigint;
+    /**
+     * Attempts that failed with a key busy error.
+     */
+    keyBusy: number | bigint;
+    /**
+     * Attempts that failed with a record too big error.
+     */
+    recordTooBig: number | bigint;
+    /**
+     * Attempts that failed with a device overload error.
+     */
+    deviceOverload: number | bigint;
+    /**
+     * Bytes received from the server.
+     */
+    bytesIn: number | bigint;
+    /**
+     * Bytes sent to the server.
+     */
+    bytesOut: number | bigint;
+    /**
+     * Latency of successful requests to this node for this namespace.
+     */
+    latencies: MetricsLatencies;
+}
+
+/**
+ * Metrics of one cluster node in a {@link MetricsSnapshot}.
+ */
+export interface MetricsNode {
+    /**
+     * Node name.
+     */
+    name: string;
+    /**
+     * Node IP address.
+     */
+    address: string;
+    /**
+     * Node service port.
+     */
+    port: number;
+    /**
+     * Connections used by commands that run on a worker thread.
+     */
+    syncConnections: MetricsConnections;
+    /**
+     * Connections used by all other commands.
+     */
+    asyncConnections: MetricsConnections;
+    /**
+     * Failed attempts to open a connection to this node, including timeouts
+     * and TLS and authentication failures. 0 until operational metrics are
+     * enabled; the value stays after metrics are disabled.
+     */
+    connOpenFailures: number;
+    /**
+     * Failed TLS handshakes. Also counted in `connOpenFailures`.
+     */
+    connTlsHandshakeFailures: number;
+    /**
+     * Failed authentications. Also counted in `connOpenFailures`.
+     */
+    connAuthFailures: number;
+    /**
+     * One entry for each namespace that has recorded something on this node
+     * since metrics were turned on. Empty until operational metrics are
+     * enabled; the entries stay after metrics are disabled.
+     */
+    namespaces: Array<MetricsNamespace>;
+    /**
+     * Time taken to open a connection to this node, for connections that
+     * opened successfully.
+     */
+    connLatency: MetricsLatency;
+}
+
+/**
+ * Gauges of one of the client's event loops in a {@link MetricsSnapshot}.
+ */
+export interface MetricsEventLoop {
+    /**
+     * Number of commands the event loop is processing.
+     */
+    processSize: number;
+    /**
+     * Number of commands waiting in the event loop's queue.
+     */
+    queueSize: number;
+}
+
+/**
+ * The client's metrics at one moment, as returned by
+ * {@link Client#metricsSnapshot}.
+ *
+ * Counters and latency histograms count from the moment metrics were last
+ * turned on. Gauges, such as connections in use, `cpu` and `mem`, hold the
+ * value at the moment the snapshot was read. Counters are a `number` up to
+ * `Number.MAX_SAFE_INTEGER` and a `bigint` above it.
+ */
+export interface MetricsSnapshot {
+    /**
+     * When the snapshot was read: UTC time in ISO-8601 format, such as
+     * `2026-01-31T09:30:00Z`.
+     */
+    timestamp: string;
+    /**
+     * `true` when metrics were enabled at the time the snapshot was read.
+     */
+    metricsEnabled: boolean;
+    /**
+     * `true` when operational metrics were collected: latency, the namespace
+     * counters, the connection failure counters, `cpu` and `mem`.
+     */
+    operationalMetricsEnabled: boolean;
+    /**
+     * `true` when the usage counters `apiBlocking`, `apiDeferred` and
+     * `apiBackground` were collected.
+     */
+    usageMetricsEnabled: boolean;
+    /**
+     * Cluster name: {@link Config#clusterName} when set, otherwise the name
+     * the server reports. Empty when neither is known.
+     */
+    clusterName: string;
+    /**
+     * Client language name. Always `nodejs`.
+     */
+    clientType: string;
+    /**
+     * Version of the Aerospike Node.js client.
+     */
+    clientVersion: string;
+    /**
+     * Application identifier: {@link Config#appId} when set, otherwise the
+     * authenticated user name, otherwise `not-set`.
+     */
+    appId: string;
+    /**
+     * Labels set in the metrics policy.
+     */
+    labels: { [key: string]: string };
+    /**
+     * Connections of worker-thread commands that are being recovered after a
+     * timeout.
+     */
+    recoverQueueSize: number;
+    /**
+     * Failed attempts to validate a seed or peer node.
+     */
+    invalidNodeCount: number;
+    /**
+     * Failed attempts to connect to a host before it became a cluster node,
+     * including TLS and authentication failures. 0 until operational metrics
+     * are enabled; the value stays after metrics are disabled.
+     */
+    validationOpenFailures: number;
+    /**
+     * Failed TLS handshakes with a host before it became a cluster node. Also
+     * counted in `validationOpenFailures`.
+     */
+    validationTlsHandshakeFailures: number;
+    /**
+     * Failed authentications with a host before it became a cluster node.
+     * Also counted in `validationOpenFailures`.
+     */
+    validationAuthFailures: number;
+    /**
+     * Commands that timed out while waiting in the delay queue.
+     */
+    delayQueueTimeoutCount: number | bigint;
+    /**
+     * Commands picked by the sampler. Counted only while operational metrics
+     * are enabled.
+     */
+    commandCount: number | bigint;
+    /**
+     * Retries of the commands picked by the sampler. One command can be
+     * retried more than once.
+     */
+    retryCount: number | bigint;
+    /**
+     * Calls of a client method that blocks until the result is ready. The
+     * Node.js client returns results through a promise, callback or stream,
+     * so its commands count in `apiDeferred`. Counted only while metrics and
+     * usage metrics are both enabled.
+     */
+    apiBlocking: number | bigint;
+    /**
+     * Calls of a client method that returns its result through a promise,
+     * callback or stream. A call counts once, whether or not it succeeds; a
+     * call rejected for invalid arguments is not counted. Counted only while
+     * metrics and usage metrics are both enabled.
+     */
+    apiDeferred: number | bigint;
+    /**
+     * Calls that start a background query or scan. Counted only while metrics
+     * and usage metrics are both enabled.
+     */
+    apiBackground: number | bigint;
+    /**
+     * CPU use of the process, in percent. 0 unless operational metrics are
+     * enabled.
+     */
+    cpu: number;
+    /**
+     * Memory in use by the process (resident set size), in bytes. 0 unless
+     * operational metrics are enabled.
+     */
+    mem: number | bigint;
+    /**
+     * One entry for each of the client's event loops.
+     */
+    eventLoops: Array<MetricsEventLoop>;
+    /**
+     * The nodes in the cluster.
+     */
+    nodes: Array<MetricsNode>;
+    /**
+     * The last metrics of the nodes that have left the cluster and that the
+     * client still keeps. Reading a snapshot does not remove entries. A node
+     * that rejoins is in `nodes` again and no longer here.
+     */
+    nodesDeparted: Array<MetricsNode>;
+    /**
+     * `true` when `nodesDeparted` has reached its limit of 256 entries, so
+     * earlier departures may be missing.
+     */
+    nodesDepartedPossiblyTruncated: boolean;
+    /**
+     * Unit of every latency histogram in this snapshot.
+     */
+    latencyUnit: metricsLatencyUnit;
+    /**
+     * Number of buckets in each latency histogram. 0 until metrics have been
+     * enabled.
+     */
+    latencyColumns: number;
+    /**
+     * Power of 2 multiple between the ranges of the latency buckets, starting
+     * at the third bucket.
+     */
+    latencyShift: number;
+    /**
+     * Latency of whole commands, from the call to its result, retries
+     * included. One sample for each successful command picked by the
+     * sampler; a batch, query or scan is one sample for all of its nodes.
+     *
+     * For `batchGet()`, `batchSelect()`, `batchExists()`, `batchApply()`,
+     * `batchRemove()` and stream UDF queries, the time a call waits for a
+     * worker thread is not included, here or in the namespace latencies.
+     */
+    commandLatencies: MetricsLatencies;
 }
 
 /**
@@ -13352,6 +13745,22 @@ export enum vectorDistanceMetric {
      * Cosine similarity; larger is closer.
      */
     COSINE_SIMILARITY = 2
+}
+
+/**
+ * Unit of the latency histograms in a {@link MetricsSnapshot}.
+ *
+ * @see {@link MetricsSnapshot.latencyUnit}
+ */
+export enum metricsLatencyUnit {
+    /**
+     * Milliseconds. This is the default.
+     */
+    MILLISECONDS = 0,
+    /**
+     * Microseconds.
+     */
+    MICROSECONDS = 1
 }
 
 /**

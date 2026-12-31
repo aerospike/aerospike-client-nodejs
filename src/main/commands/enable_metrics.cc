@@ -19,7 +19,6 @@
 #include "client.h"
 #include "metrics.h"
 #include "command.h"
-#include "async.h"
 #include "conversions.h"
 #include "policy.h"
 #include "log.h"
@@ -28,14 +27,12 @@
 #include <nan.h>
 #include <uv.h>
 
+#include <mutex>
 
 extern "C" {
 #include <aerospike/aerospike.h>
-#include <aerospike/aerospike_key.h>
 #include <aerospike/as_config.h>
 #include <aerospike/as_status.h>
-#include <aerospike/as_key.h>
-#include <aerospike/as_record.h>
 }
 
 using namespace v8;
@@ -47,36 +44,43 @@ static void *prepare(const Nan::FunctionCallbackInfo<Value> &info)
 		Nan::ObjectWrap::Unwrap<AerospikeClient>(info.This());
 	MetricsCommand *cmd =
 		new MetricsCommand(client, info[5].As<Function>());
-	// LogInfo *log = client->log;
 
 	if (info[0]->IsObject()) {
-		cmd->policy = (as_metrics_policy *)cf_malloc(sizeof(as_metrics_policy));
-		if (metricspolicy_from_jsobject(cmd->policy, info[0].As<Object>(), &(cmd->report_dir), cmd->enable_callback, cmd->snapshot_callback, cmd->node_close_callback, cmd->disable_callback, false, cmd->log) !=
-			AS_NODE_PARAM_OK) {
+		MetricsAppPolicy *app = new MetricsAppPolicy();
+		cmd->app_policy = app;
+		app->policy = (as_metrics_policy *)cf_malloc(sizeof(as_metrics_policy));
+		if (metricspolicy_from_jsobject(app->policy, info[0].As<Object>(), &(app->report_dir),
+										app->enable_callback, app->snapshot_callback,
+										app->node_close_callback, app->disable_callback,
+										false, cmd->log) != AS_NODE_PARAM_OK) {
 			return CmdSetError(cmd, AEROSPIKE_ERR_PARAM,
 							   "Metrics policy parameter invalid");
 		}
-		cmd->policy->metrics_listeners.udata = cmd;
+		if (app->policy->metrics_listeners.enable_listener) {
+			if (!client->metrics_context && !client->closed) {
+				client->metrics_context = new MetricsContext(client);
+			}
+			app->policy->metrics_listeners.udata = client->metrics_context;
+		}
 	}
-	else{
-		cmd->client->as->config.policies.metrics.metrics_listeners.udata = cmd;
-	}
+	cmd->context = client->metrics_context;
 	return cmd;
 }
 
 static void execute(uv_work_t *req)
 {
-
 	MetricsCommand *cmd = reinterpret_cast<MetricsCommand *>(req->data);
 	LogInfo *log = cmd->log;
 
+	// close() waits for this call, and a call after it is skipped.
+	std::lock_guard<std::mutex> guard(cmd->client->metrics_lock);
 
-	if (!cmd->CanExecute()) {
+	if (cmd->client->metrics_closed || !cmd->CanExecute()) {
 		return;
 	}
 
 	as_v8_debug(log, "Executing MetricsCommand command, enabling Metrics");
-	aerospike_enable_metrics(cmd->as, &cmd->err, cmd->policy);
+	metrics_enable(cmd);
 }
 
 static void respond(uv_work_t *req, int status)
@@ -88,7 +92,9 @@ static void respond(uv_work_t *req, int status)
 
 	// Run the enable listener, queued while enabling, before enableMetrics()
 	// completes.
-	cmd->Deliver(true);
+	if (cmd->client->metrics_context) {
+		cmd->client->metrics_context->Deliver();
+	}
 
 	if (cmd->err.code == AEROSPIKE_METRICS_CONFLICT) {
 		as_v8_warn(log, cmd->err.message);
@@ -103,9 +109,10 @@ static void respond(uv_work_t *req, int status)
 	else {
 		cmd->ErrorCallback();
 	}
+
+	delete cmd;
 	delete req;
 }
-
 
 NAN_METHOD(AerospikeClient::EnableMetrics)
 {

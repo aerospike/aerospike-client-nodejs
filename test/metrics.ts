@@ -115,6 +115,14 @@ describe('Metrics tests', function () {
     clusterFromSnapshotListener = null
   })
 
+  async function waitFor (what: string, ready: () => boolean) {
+    const deadline = Date.now() + 10000
+    while (!ready()) {
+      if (Date.now() > deadline) throw new Error('timed out waiting for ' + what)
+      await new Promise(r => setTimeout(r, 50))
+    }
+  }
+
   context('Positive Tests', function () { 
 
 
@@ -1593,30 +1601,27 @@ describe('Metrics tests', function () {
 
           await client.enableMetrics(policy)
 
+          // Counters start at zero when metrics are enabled, and only commands add bytes.
+          await client.put(new Aerospike.Key(helper.namespace, helper.set, 'metrics/31'), {a: 1})
 
 
-          await new Promise(r => setTimeout(r, 1500));
 
+          await waitFor('the snapshot listener', () => clusterFromSnapshotListener !== null)
 
           await client.disableMetrics()
 
-          await new Promise(r => setTimeout(r, 20));
+          await waitFor('the disable listener', () => clusterFromDisableListener !== null)
 
-
-          let count = 0
-
+          // Each listener must report the bytes itself.
           for (const cluster of [clusterFromSnapshotListener, clusterFromDisableListener]) {
+            let count = 0
             for (const node of cluster.nodes) {
-              let NamespaceMetrics: Array<NamespaceMetrics> = node.metrics
               for (const index of node.metrics) {
-
                 count += index.bytesIn
               }
             }
+            expect(count).to.be.greaterThan(0)
           }
-
-
-          expect(count).to.be.greaterThan(0)
         })
 
       })
@@ -1644,26 +1649,25 @@ describe('Metrics tests', function () {
 
           await client.enableMetrics(policy)
 
-          await new Promise(r => setTimeout(r, 1500));
+          // Counters start at zero when metrics are enabled, and only commands add bytes.
+          await client.put(new Aerospike.Key(helper.namespace, helper.set, 'metrics/31'), {a: 1})
 
+          await waitFor('the snapshot listener', () => clusterFromSnapshotListener !== null)
 
           await client.disableMetrics()
 
-          await new Promise(r => setTimeout(r, 0));
+          await waitFor('the disable listener', () => clusterFromDisableListener !== null)
 
-          let count = 0
-
+          // Each listener must report the bytes itself.
           for (const cluster of [clusterFromSnapshotListener, clusterFromDisableListener]) {
+            let count = 0
             for (const node of cluster.nodes) {
-              let NamespaceMetrics: Array<NamespaceMetrics> = node.metrics
               for (const index of node.metrics) {
-
                 count += index.bytesOut
               }
             }
+            expect(count).to.be.greaterThan(0)
           }
-
-          expect(count).to.be.greaterThan(0)
         })
 
       })
